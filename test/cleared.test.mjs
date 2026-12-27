@@ -52,12 +52,13 @@ test('a derived-from written after the conversation started is a resume, not a c
 test('every setting of a cleared session moves to the new id, once', () => {
   const keepAlive = { s1: true };
   const outbox = { s1: [{ text: 'b' }], s0: [{ text: 'a' }], s2: [{ text: 'c' }] };
-  const state = { keepAlive, outbox, autocompact: { sessions: { s1: false } }, selected: 's1' };
+  const state = { keepAlive, outbox, unseen: { s1: [{ text: 'd' }] }, autocompact: { sessions: { s1: false } }, selected: 's1' };
   assert.equal(moveSessionSettings(state, ['s0', 's1'], 's2'), true);
   assert.deepEqual(keepAlive, { s2: true });
   assert.deepEqual(outbox, { s2: [{ text: 'a' }, { text: 'b' }, { text: 'c' }] });
   assert.deepEqual(state.autocompact.sessions, { s2: false });
   assert.equal(state.selected, 's2');
+  assert.deepEqual(state.unseen, { s2: [{ text: 'd' }] });
   assert.equal(state.keepAlive, keepAlive);
   assert.equal(state.outbox, outbox);
   const before = structuredClone(state);

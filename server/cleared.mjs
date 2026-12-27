@@ -69,6 +69,8 @@ export function moveSessionSettings(state, from, to) {
   if (switches.length) state.autocompact.sessions[to] ??= switches.at(-1);
   const queued = take(state.outbox).flat();
   if (queued.length) state.outbox[to] = [...queued, ...(state.outbox[to] ?? [])];
+  const unseen = take(state.unseen).flat();
+  if (unseen.length) state.unseen[to] = [...unseen, ...(state.unseen[to] ?? [])];
   if (from.includes(state.selected)) {
     state.selected = to;
     hasMoved = true;

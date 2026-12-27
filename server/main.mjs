@@ -347,7 +347,10 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
     if (!moveSessionSettings(state, from, to) && !hasMovedChild) return;
     persist(state);
     broadcast('outbox', outbox.list());
+    broadcast('unseen', outbox.unseen());
+    outbox.settle(to, hub.session(to)?.entries ?? []);
   });
+  hub.on('entries', ({ sessionId, entries }) => outbox.settle(sessionId, entries));
   const relauncher = createRelauncher({
     rowOf: (id) => allRows().find((r) => r.sessionId === id) ?? null,
     read: (pane) => herdr.read(pane, { source: 'visible', format: 'ansi' }),

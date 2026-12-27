@@ -507,6 +507,16 @@ const sentKey = (text) => String(text ?? '')
   .replace(/\s+/g, ' ').trim();
 
 
+// The server's list is the truth for what it recorded; a message still in flight has no id yet.
+export function mergeUnseen(local, unseen) {
+  const sessionIds = new Set([...Object.keys(local), ...Object.keys(unseen)]);
+  return Object.fromEntries([...sessionIds].map((sessionId) => {
+    const known = unseen[sessionId] ?? [];
+    const inFlight = (local[sessionId] ?? []).filter((p) => !p.id && !known.some((k) => k.text === p.text));
+    return [sessionId, [...known, ...inFlight].sort((a, b) => a.at - b.at)];
+  }));
+}
+
 export function settlePending(pending, entries) {
   let left = [...pending];
   for (const e of entries) {

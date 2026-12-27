@@ -14,7 +14,7 @@ export const uiLocale = () => (currentLanguage() === 'en' ? 'en-CA' : 'fr-CA');
 
 const CONTENT = '.jn-cal-name, .act-explained, .ws-what, .reply, .msg-bubble, .thinking-text, .tool-body, pre, code, .ask-text, .opt, .ask-options, .md, .reader-doc, .cs-chips, textarea, .row .title, .context-title, .tip-names dd, .term, .xterm, .task-title, .task-note';
 // Controls Claudar draws inside content.
-const INTERFACE = '.code-copy, .tb-copy';
+const INTERFACE = '.code-copy, .tb-copy, .msg-bubble-tag, .held-actions .ui-btn';
 export const isContentText = (element) => Boolean(element?.closest(CONTENT)) && !element.closest(INTERFACE);
 const LABELS = ['title', 'placeholder', 'aria-label', 'data-hint'];
 // A pattern backtracks on what it does not match: a page's code and a long text are not interface text.
@@ -57,7 +57,10 @@ function translateTree(root, translate) {
     return;
   }
   if (root.nodeType !== Node.ELEMENT_NODE) return;
-  for (const control of [...(root.matches(INTERFACE) ? [root] : []), ...root.querySelectorAll(INTERFACE)]) control.childNodes.forEach((n) => translateTree(n, translate));
+  for (const control of [...(root.matches(INTERFACE) ? [root] : []), ...root.querySelectorAll(INTERFACE)]) {
+    translateLabels(control, translate);
+    control.childNodes.forEach((n) => translateTree(n, translate));
+  }
   if (root.closest(CONTENT)) return translateLabels(root, translate);
   translateLabels(root, translate);
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
