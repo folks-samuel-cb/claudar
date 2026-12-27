@@ -53,6 +53,15 @@ export function lineageOf(ids, parentsOf, sessionId) {
   return lineage;
 }
 
+// A close under way was agreed to in the conversation the /clear ended: it is dropped, not moved.
+export async function cancelClosesOfCleared({ from, to, closeWatch, selfCloser, onCancelled }) {
+  for (const id of from) {
+    closeWatch.disarm(id);
+    selfCloser.cancel(id, to);
+  }
+  for (const id of from) await onCancelled(id);
+}
+
 export function moveSessionSettings(state, from, to) {
   let hasMoved = false;
   const take = (byId) => {
@@ -69,6 +78,8 @@ export function moveSessionSettings(state, from, to) {
   if (switches.length) state.autocompact.sessions[to] ??= switches.at(-1);
   const queued = take(state.outbox).flat();
   if (queued.length) state.outbox[to] = [...queued, ...(state.outbox[to] ?? [])];
+  const unseen = take(state.unseen).flat();
+  if (unseen.length) state.unseen[to] = [...unseen, ...(state.unseen[to] ?? [])];
   if (from.includes(state.selected)) {
     state.selected = to;
     hasMoved = true;

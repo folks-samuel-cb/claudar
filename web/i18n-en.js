@@ -635,6 +635,9 @@ export const EN_SCANNED = {
   "refusé : {}": "refused: {}",
   "en file, part dès que la session peut le recevoir": "queued, goes out as soon as the session can take it",
   "envoyé, en attente": "sent, waiting",
+  "pas arrivé dans la conversation": "not in the conversation",
+  "Aucune trace de ce message dans le transcript": "No trace of this message in the transcript",
+  "Retire ce message de la conversation sans le renvoyer": "Removes this message from the conversation without sending it again",
   "Tokens écrits par Claude depuis ton dernier message": "Tokens written by Claude since your last message",
   "{} étape{}": "{} step{}",
   "Rien de nouveau dans le transcript depuis ce temps : une commande longue, ou Claude qui réfléchit": "Nothing new in the transcript since then: a long command, or Claude thinking",
@@ -919,6 +922,8 @@ export const EN_SCANNED = {
 
 // Text the page assembles from pieces the scanner cannot see whole: dates, mostly.
 export const EN_COMPOSED = {
+  "Renvoyer": "Send again",
+  "Oublier": "Forget",
   "Approuver": "Approve",
   "Sauter": "Skip",
   "Merger": "Merge",

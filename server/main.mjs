@@ -16,7 +16,7 @@ import { Worker } from 'node:worker_threads';
 import { createHerdrClient } from './herdr.mjs';
 import { withPaneSessions } from './panesessions.mjs';
 import { guardPrompts } from './writer.mjs';
-import { createAddonSend } from './addonsend.mjs';
+import { createAddonPrompt, createAddonSend } from './addonsend.mjs';
 import { createHub } from './hub.mjs';
 import { createJournal } from './journalproxy.mjs';
 import { appearanceRoute, writeAppearance } from './appearance.mjs';
@@ -47,7 +47,7 @@ import { commandsOf } from './commands.mjs';
 import { createForges, forgeCommandOf } from '../web/forge.js';
 import { liveRefOf } from './forgerefs.mjs';
 import { createAutoCompact, projectNoteDir } from './autocompact.mjs';
-import { moveSessionSettings } from './cleared.mjs';
+import { cancelClosesOfCleared, moveSessionSettings } from './cleared.mjs';
 import { createExplainer, runnerFromEnv } from './explain.mjs';
 import { createTranslator } from './translate.mjs';
 import { createOrchestrator } from './orchestrator.mjs';
@@ -344,10 +344,14 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
   hub.on('cleared', ({ from, to }) => {
     hooks('cleared', { from, to });
     const hasMovedChild = orchestrator.moveSession(from, to);
+    cancelClosesOfCleared({ from, to, closeWatch, selfCloser, onCancelled: (id) => hooks('closeCancelled', id) }).catch(() => {});
     if (!moveSessionSettings(state, from, to) && !hasMovedChild) return;
     persist(state);
     broadcast('outbox', outbox.list());
+    broadcast('unseen', outbox.unseen());
+    outbox.settle(to, hub.session(to)?.entries ?? []);
   });
+  hub.on('entries', ({ sessionId, entries }) => outbox.settle(sessionId, entries));
   const relauncher = createRelauncher({
     rowOf: (id) => allRows().find((r) => r.sessionId === id) ?? null,
     read: (pane) => herdr.read(pane, { source: 'visible', format: 'ansi' }),
@@ -510,6 +514,7 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
 
   const sessionsDir = join(homedir(), '.claude', 'sessions');
   const startedRows = () => { const starts = sessionStarts(sessionsDir); return allRows().map((r) => ({ ...r, startedAt: starts.get(r.sessionId) ?? null })); };
+  const addonSend = createAddonSend({ rows: allRows, isBusy: (sessionId) => Boolean(hub.isBusy?.(sessionId)), herdr, outbox, skillsOf, compactIfCold: async (row) => Boolean(await hub.compactIfCold?.(row)) });
   const contextFor = (id) => {
     const dataDir = join(stateDir, 'addons', id);
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -517,8 +522,8 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
       rows: startedRows,
       session: (sessionId) => hub.session(sessionId) ?? null,
       transcriptLines: (sessionId) => { const path = hub.session(sessionId)?.path; return path ? new Tail(path).read() : []; },
-      prompt: (pane, text) => herdr.prompt(pane, text),
-      send: createAddonSend({ rows: allRows, isBusy: (sessionId) => Boolean(hub.isBusy?.(sessionId)), herdr, outbox }),
+      prompt: createAddonPrompt({ rows: allRows, send: addonSend }),
+      send: addonSend,
       worktrees: (options) => worktrees.state(options),
       start: ({ cwd, repo, prompt, label }) => launcher.start({ cwd: cwd ?? directoryForRepo(repo ?? null), prompt, label }),
       notify: ({ title, text }) => broadcast('notify', { title, text }),

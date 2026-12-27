@@ -166,18 +166,18 @@ test('server contract: prompt, send (idle, working, unknown), broadcast, answers
   assert.deepEqual([(await rig.req('GET', '/x/probe/boom')).status, (await rig.req('GET', '/x/probe/teapot')).status], [500, 418]);
 });
 
-test('server contract: text left in the terminal is never typed over, send holds the message', async () => {
+test('server contract: text left in the terminal is never typed over, send and prompt hold the message', async () => {
   rig.herdr.draft = 'half written'; rig.herdr.calls.length = 0;
   const typed = () => rig.herdr.calls.filter((c) => c.method === 'agent.prompt').map((c) => c.params.text);
-  assert.equal((await rig.req('POST', '/x/probe/prompt', { body: { pane: 'w1:p1', text: 'over' } })).status, 409);
   const sent = (await rig.req('POST', '/x/probe/send', { body: { id: SID, text: 'after' } })).json;
   assert.deepEqual([sent.held?.text, sent.reason], ['after', 'terminal_draft']);
+  assert.ok((await rig.req('POST', '/x/probe/prompt', { body: { pane: 'w1:p1', text: 'over' } })).status < 300);
   assert.deepEqual(typed(), []);
   // The developer sends what was in the terminal: the session works, then rests.
   rig.herdr.draft = ''; rig.herdr.status = 'working';
   await until(async () => await statusOf() === 'working');
   rig.herdr.status = 'idle';
-  await until(() => typed().includes('after'));
+  await until(() => typed().includes('after\n\nover'));
 });
 
 test('server contract: config comes from the profile section addons.<id>', async () => {

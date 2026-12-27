@@ -144,9 +144,14 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
   hub.on('rows', (rows) => broadcast('rows', present(rows)));
   outbox?.events.on('outbox', (o) => broadcast('outbox', o));
   outbox?.events.on('sent', (s) => broadcast('outbox-sent', s));
+  outbox?.events.on('unseen', (u) => broadcast('unseen', u));
   hub.on('entries', (e) => broadcast('entries', e));
   hub.on('reading', (r) => broadcast('reading', r));
   server = { broadcast };
+  const typePrompt = (row, text, draft) => {
+    const type = () => herdr.prompt(row.pane, text);
+    return outbox ? outbox.deliver(row.sessionId, [{ text, draft: draft && typeof draft === 'object' ? draft : undefined }], type) : type();
+  };
 
   const liveRowOf = (sessionId) => { const rows = hub.rows(); return [...rows.attended, ...rows.unattended].find((r) => r.sessionId === String(sessionId ?? '') && r.pane) ?? null; };
   const rowOfPane = (pane) => { const rows = hub.rows(); return [...rows.attended, ...rows.unattended].find((r) => r.pane === pane) ?? null; };
@@ -183,7 +188,7 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
       if (body.isForced === true) {
         if (!row?.pane) return { status: 409, json: { code: 'not_live' } };
         if (row.status === 'blocked') return { status: 409, json: { code: 'agent_blocked' } };
-        await herdr.prompt(row.pane, text);
+        await typePrompt(row, text, body.draft);
         return { status: 204 };
       }
       // A panel command jumps the queue: it opens over a working session and starts no turn.
@@ -209,7 +214,7 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
         return { status: 202, json: { held: outbox.hold(row.sessionId, { text, draft }), reason: 'cold_cache' } };
       }
       try {
-        await herdr.prompt(row.pane, text);
+        await typePrompt(row, text, body.draft);
       } catch (err) {
         if (err?.code !== 'terminal_draft' || !outbox) throw err;
         // the developer left text in the terminal: the message waits for it to be sent or cleared.
@@ -255,7 +260,7 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
       const row = [...rows.attended, ...rows.unattended].find((r) => r.sessionId === sessionId);
       if (!row?.pane) return { status: 409, json: { code: 'not_live' } };
       if (row.status === 'blocked') return { status: 409, json: { code: 'agent_blocked' } };
-      await herdr.prompt(row.pane, item.text);
+      await typePrompt(row, item.text, item.draft);
       outbox.take(sessionId, item.id);
       outbox.events.emit('sent', { sessionId, item, isPanel: false });
       return { status: 204 };
@@ -264,6 +269,7 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
       const item = outbox?.take(String(body.sessionId ?? ''), String(body.id ?? ''));
       return item ? { json: item } : { status: 404, json: { code: 'unknown_message' } };
     },
+    'POST /unseen/forget': async ({ body }) => (outbox?.forget(String(body.sessionId ?? ''), String(body.id ?? '')) ? { status: 204 } : { status: 404, json: { code: 'unknown_message' } }),
     'GET /suggestion': async ({ url }) => ({ json: { text: suggestionOf(await herdr.read(requirePane(url.searchParams.get('pane')), { source: 'visible', format: 'ansi' })) } }),
     'GET /claude-version': async ({ url }) => ({ json: await claudeVersions.of(requirePane(url.searchParams.get('pane'))) }),
     // Each followed session's layer build and Claude Code, for « Relancer tout ».
@@ -333,7 +339,7 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
       if (file.refused) return { status: file.refused === 'missing' ? 404 : 403, json: { code: file.refused } };
       return file.buffer ? { raw: file.buffer, type: file.type } : { json: file };
     },
-    'GET /state': async () => ({ json: { selected: state.selected, addons: state.addons, display: state.display ?? {}, theme: cleanTheme(state.theme), layout: state.layout ?? null, outbox: outbox?.list() ?? {}, rows: present(hub.rows()), profile: publicProfile() } }),
+    'GET /state': async () => ({ json: { selected: state.selected, addons: state.addons, display: state.display ?? {}, theme: cleanTheme(state.theme), layout: state.layout ?? null, outbox: outbox?.list() ?? {}, unseen: outbox?.unseen() ?? {}, rows: present(hub.rows()), profile: publicProfile() } }),
   };
   const addonRoutes = !catalog ? {} : {
     'GET /addons/catalog': async () => ({ json: catalog.list() }),
