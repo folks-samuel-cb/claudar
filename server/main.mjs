@@ -47,7 +47,7 @@ import { commandsOf } from './commands.mjs';
 import { createForges, forgeCommandOf } from '../web/forge.js';
 import { liveRefOf } from './forgerefs.mjs';
 import { createAutoCompact, projectNoteDir } from './autocompact.mjs';
-import { moveSessionSettings } from './cleared.mjs';
+import { cancelClosesOfCleared, moveSessionSettings } from './cleared.mjs';
 import { createExplainer, runnerFromEnv } from './explain.mjs';
 import { createTranslator } from './translate.mjs';
 import { createOrchestrator } from './orchestrator.mjs';
@@ -344,6 +344,7 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
   hub.on('cleared', ({ from, to }) => {
     hooks('cleared', { from, to });
     const hasMovedChild = orchestrator.moveSession(from, to);
+    cancelClosesOfCleared({ from, to, closeWatch, selfCloser, onCancelled: (id) => hooks('closeCancelled', id) }).catch(() => {});
     if (!moveSessionSettings(state, from, to) && !hasMovedChild) return;
     persist(state);
     broadcast('outbox', outbox.list());

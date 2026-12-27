@@ -4,7 +4,10 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { clearedFromOf, headClearedFromOf, lineageOf, moveSessionSettings } from '../server/cleared.mjs';
+import { EventEmitter } from 'node:events';
+import { cancelClosesOfCleared, clearedFromOf, headClearedFromOf, lineageOf, moveSessionSettings } from '../server/cleared.mjs';
+import { createCloseWatch } from '../server/closewatch.mjs';
+import { createSelfCloser } from '../server/selfclose.mjs';
 import { successorOf, pendingAfterClear, goneAncestorsOf } from '../web/cleared.js';
 import { S } from '../web/api.js';
 import { applySessionTabs, carrySessionTabs } from '../web/dock.js';
@@ -125,3 +128,19 @@ test('merged pending messages stay in the order they were sent', () => {
   assert.deepEqual(pendingAfterClear([second, third, first]), [first, second, third]);
 });
 
+
+test('a /clear disarms the closes agreed to in the old conversation', async () => {
+  const hub = new EventEmitter();
+  const closeStore = { s1: '2026-01-01T00:00:00Z', other: '2026-01-01T00:00:00Z' };
+  const selfStore = { s1: { at: '2026-01-01T00:00:00Z', pane: 'w1:p1', hasRested: false } };
+  const settled = [];
+  const cancelled = [];
+  const closeWatch = createCloseWatch({ hub, store: closeStore, close: async () => {} });
+  const selfCloser = createSelfCloser({ store: selfStore, onSettled: (id, result) => settled.push([id, result]) });
+  await cancelClosesOfCleared({ from: ['s0', 's1'], to: 's2', closeWatch, selfCloser, onCancelled: async (id) => { cancelled.push(id); } });
+  assert.deepEqual(Object.keys(closeStore), ['other']);
+  assert.equal(closeWatch.isArmed('s1'), false);
+  assert.deepEqual(selfStore, {});
+  assert.deepEqual(settled, [['s2', { isClosed: false, reason: 'sa conversation a été effacée' }]]);
+  assert.deepEqual(cancelled, ['s0', 's1']);
+});

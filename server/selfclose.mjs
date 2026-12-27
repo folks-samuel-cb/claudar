@@ -130,6 +130,13 @@ export function createSelfCloser({ rowOf, entriesOf, isOwned, isAlone, read, isD
       save();
     },
     isArmed: (sessionId) => Object.hasOwn(store, sessionId),
+    // The orchestrator hears of it under `successorId`, where its report now lives.
+    cancel(sessionId, successorId) {
+      if (!Object.hasOwn(store, sessionId)) return;
+      onSettled(successorId, { isClosed: false, reason: 'sa conversation a été effacée' });
+      drop(sessionId);
+      save();
+    },
     async tick() {
       for (const id of Object.keys(store)) await check(id);
     },
