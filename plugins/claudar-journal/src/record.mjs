@@ -2,10 +2,10 @@
 // NEVER the prompt, the answer, the command or a comment's text: the hook input carries them, and
 // nothing past a ticket key is read from them.
 import { execFileSync } from 'node:child_process';
-import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
+import { stateDir } from './statedir.mjs';
 
-export const activityDir = () => process.env.CLAUDAR_JOURNAL_ACTIVITY_DIR || join(homedir(), '.local', 'state', 'claudar', 'journal', 'activity');
+export const activityDir = () => process.env.CLAUDAR_JOURNAL_ACTIVITY_DIR || join(stateDir(), 'journal', 'activity');
 
 const KEY = /[A-Z][A-Z0-9]+-\d+/;
 const COMMIT = /\bgit( -C \S+)? (commit|merge)\b/;

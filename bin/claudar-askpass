@@ -5,14 +5,14 @@
 set -uo pipefail
 prompt="${1:-Mot de passe sudo}"
 port="${CLAUDAR_PORT:-3020}"
-secret_file="${XDG_STATE_HOME:-$HOME/.local/state}/claudar/secret"
-# 401 is the access code page: Claudar is there.
-is_running() { case "$(curl -sS -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:$port/" 2>/dev/null)" in 200|401) ;; *) return 1 ;; esac; }
+secret_file="${CLAUDAR_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/claudar}/secret"
+here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+is_running() { node "$here/server/serverproof.mjs" "$port" "$secret_file"; }
 
 if [ -r "$secret_file" ] && is_running; then
   body=$(node -e 'process.stdout.write(JSON.stringify({ kind: "sudo", label: process.argv[1], sessionId: process.argv[2] || null }))' "$prompt" "${CLAUDE_CODE_SESSION_ID:-}")
   curl -sS --max-time 250 -X POST "http://127.0.0.1:$port/secrets/ask" \
-    -H "x-claudar-secret: $(cat "$secret_file")" -H "origin: http://127.0.0.1:$port" -H 'content-type: application/json' --data-binary "$body" |
+    -H @<(printf 'x-claudar-secret: %s' "$(cat "$secret_file")") -H "origin: http://127.0.0.1:$port" -H 'content-type: application/json' --data-binary "$body" |
     node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let r={};try{r=JSON.parse(s)}catch{}
       if(r.status==="ok"){process.stdout.write(r.value+"\n");process.exit(0)}process.exit(1);})'
   exit $?

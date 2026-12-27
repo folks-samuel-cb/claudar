@@ -133,7 +133,7 @@ if [ "$removed" = 0 ]; then
 fi
 echo
 echo "Kept on purpose:"
-echo "  profile and state: rm -rf $config_dir $HOME/.local/state/claudar"
+echo "  profile and state: rm -rf $config_dir ${CLAUDAR_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/claudar}"
 echo "  .claudar/ in your global git excludes"
 echo "  addons you installed: rm -rf $data_dir/claudar/addons"
 echo "  Claude Code, herdr, jq, zenity, tmux, the recorder and rtk"

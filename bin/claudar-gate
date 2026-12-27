@@ -10,9 +10,11 @@ import { readCheckout, readHead } from '../server/flowgit.mjs';
 import { isFailure } from '../server/flowledger.mjs';
 import { fileErrors, loadFlow } from '../server/flowload.mjs';
 import { profile, profilePath } from '../server/profile.mjs';
+import { isOwnServer, notOwnServer } from '../server/serverproof.mjs';
+import { defaultStateDir } from '../server/statedir.mjs';
 
 const port = process.env.CLAUDAR_PORT || '3020';
-const secretFile = join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'claudar', 'secret');
+const secretFile = join(defaultStateDir(), 'secret');
 const usage = 'usage: claudar-gate check <file>\n'
   + '       claudar-gate effective [<folder>]\n'
   + '       claudar-gate ledger [<repo>]\n'
@@ -53,7 +55,10 @@ async function call(path, body) {
   let text;
   let hasMaybeArrived = false;
   for (let attempt = 0; ; attempt += 1) {
+    let isSent = false;
     try {
+      if (!await isOwnServer(port, secret)) fail(`${notOwnServer(port)}: nothing was ${hasMaybeArrived ? 'confirmed' : 'recorded'}`, 2);
+      isSent = true;
       res = await fetch(`http://127.0.0.1:${port}${path}`, {
         method: 'POST',
         headers: { 'x-claudar-secret': secret, origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json' },
@@ -63,7 +68,7 @@ async function call(path, body) {
       text = await res.text();
       break;
     } catch (error) {
-      const isUnsent = error.cause?.code === 'ECONNREFUSED';
+      const isUnsent = !isSent || error.cause?.code === 'ECONNREFUSED';
       hasMaybeArrived ||= !isUnsent;
       // A failure that arrived twice counts twice against its gate.
       if (isProof && attempt < RETRY_DELAY_FACTORS.length && (isUnsent || !isFailure(body))) await sleep(retryMs * RETRY_DELAY_FACTORS[attempt]);

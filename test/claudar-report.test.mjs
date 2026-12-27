@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hasAnsweredPing } from './answer-ping.mjs';
 
 const CLI = fileURLToPath(new URL('../bin/claudar-report', import.meta.url));
 
@@ -25,6 +26,7 @@ const run = (args, env) => new Promise((resolve) => {
 async function stub(t, answer) {
   const posts = [];
   const server = createServer(async (req, res) => {
+    if (hasAnsweredPing(req, res, 'sekret')) return;
     let raw = '';
     for await (const chunk of req) raw += chunk;
     posts.push({ route: `${req.method} ${req.url}`, secret: req.headers['x-claudar-secret'], origin: req.headers.origin, body: JSON.parse(raw) });

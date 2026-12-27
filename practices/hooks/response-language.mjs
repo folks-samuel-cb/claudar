@@ -18,9 +18,9 @@ try {
 
 const home = process.env.HOME || homedir();
 const configRoot = process.env.XDG_CONFIG_HOME || join(home, '.config');
-const stateRoot = process.env.XDG_STATE_HOME || join(home, '.local', 'state');
+const stateDir = process.env.CLAUDAR_STATE_DIR || join(process.env.XDG_STATE_HOME || join(home, '.local', 'state'), 'claudar');
 const session = String(event.session_id ?? '').replace(/[^A-Za-z0-9_-]/g, '');
-const stateFile = session ? join(stateRoot, 'claudar', 'response-language', session) : null;
+const stateFile = session ? join(stateDir, 'response-language', session) : null;
 
 const NAMES = { french: 'French', fr: 'French', 'français': 'French', francais: 'French', english: 'English', en: 'English' };
 
