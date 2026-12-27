@@ -299,3 +299,19 @@ test('a claude blocked before it has a session id is held, not a row', async () 
   await hub.poll();
   assert.deepEqual(hub.held(), []);
 });
+
+test('a reading folder given as a function is resolved again at each poll', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hub-'));
+  mkdirSync(join(root, '-proj'));
+  const dirs = [mkdtempSync(join(tmpdir(), 'reading-')), mkdtempSync(join(tmpdir(), 'reading-'))];
+  dirs.forEach((dir, i) => writeFileSync(join(dir, 'w1:p1.json'), JSON.stringify({ current: i })));
+  let dir = dirs[0];
+  const herdr = { snapshot: async () => ({ agents: [agentOf('w1:p1', 's1')], panes: [], tabs: [] }) };
+  const hub = createHub({ herdr, root, readingDir: () => dir, pollMs: 10_000 });
+  const seen = [];
+  hub.on('reading', (e) => seen.push(e.reading.current));
+  await hub.poll();
+  dir = dirs[1];
+  await hub.poll();
+  assert.deepEqual(seen, [0, 1]);
+});
