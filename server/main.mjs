@@ -16,7 +16,7 @@ import { Worker } from 'node:worker_threads';
 import { createHerdrClient } from './herdr.mjs';
 import { withPaneSessions } from './panesessions.mjs';
 import { guardPrompts } from './writer.mjs';
-import { createAddonSend } from './addonsend.mjs';
+import { createAddonPrompt, createAddonSend } from './addonsend.mjs';
 import { createHub } from './hub.mjs';
 import { createJournal } from './journalproxy.mjs';
 import { appearanceRoute, writeAppearance } from './appearance.mjs';
@@ -513,6 +513,7 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
 
   const sessionsDir = join(homedir(), '.claude', 'sessions');
   const startedRows = () => { const starts = sessionStarts(sessionsDir); return allRows().map((r) => ({ ...r, startedAt: starts.get(r.sessionId) ?? null })); };
+  const addonSend = createAddonSend({ rows: allRows, isBusy: (sessionId) => Boolean(hub.isBusy?.(sessionId)), herdr, outbox, skillsOf, compactIfCold: async (row) => Boolean(await hub.compactIfCold?.(row)) });
   const contextFor = (id) => {
     const dataDir = join(stateDir, 'addons', id);
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -520,8 +521,8 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
       rows: startedRows,
       session: (sessionId) => hub.session(sessionId) ?? null,
       transcriptLines: (sessionId) => { const path = hub.session(sessionId)?.path; return path ? new Tail(path).read() : []; },
-      prompt: (pane, text) => herdr.prompt(pane, text),
-      send: createAddonSend({ rows: allRows, isBusy: (sessionId) => Boolean(hub.isBusy?.(sessionId)), herdr, outbox }),
+      prompt: createAddonPrompt({ rows: allRows, send: addonSend }),
+      send: addonSend,
       worktrees: (options) => worktrees.state(options),
       start: ({ cwd, repo, prompt, label }) => launcher.start({ cwd: cwd ?? directoryForRepo(repo ?? null), prompt, label }),
       notify: ({ title, text }) => broadcast('notify', { title, text }),
