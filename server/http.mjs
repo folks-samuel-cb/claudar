@@ -7,6 +7,7 @@ import { subagentView } from './subagents.mjs';
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
 import { readLocal } from './localfile.mjs';
+import { inlineScriptSources } from './csp.mjs';
 import { accessPage } from './access.mjs';
 import { WEBAPP_FILES } from './webapp.mjs';
 import { homedir } from 'node:os';
@@ -83,6 +84,9 @@ export const requirePane = (pane) => {
   return pane;
 };
 
+// A file from the disk opened as a document of its own runs nothing and has no origin.
+const LOCAL_FILE_POLICY = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'";
+
 function send(res, { status = 200, json, text, type, raw }) {
   if (raw !== undefined) {
     res.writeHead(status, { 'content-type': type, 'cache-control': 'private, max-age=86400' });
@@ -122,7 +126,7 @@ function cleanLayout(raw) {
 
 const SCREEN_KEYS = new Set(['Up', 'Down', 'Left', 'Right', 'Enter', 'Escape', 'Tab', 'Shift+Tab', 'Space', 'Backspace', 'PageUp', 'PageDown', 'Home', 'End']);
 
-export function createServer({ hub, herdr, state, saveState, pageHtml, extensionId, routes = {}, onSelect = () => {}, images = null, files = null, outbox = null, skillsOf = () => [], catalog = null, installed = () => [], access = null, shareAppearance = () => {}, journal = null, loopWatch = null, staleSessions = async () => null }) {
+export function createServer({ hub, herdr, state, saveState, pageHtml, extensionId, routes = {}, onSelect = () => {}, images = null, files = null, outbox = null, skillsOf = () => [], catalog = null, installed = () => [], access = null, shareAppearance = () => {}, journal = null, loopWatch = null, staleSessions = async () => null, localRoots = LOCAL_ROOTS }) {
   const clients = new Set();
   let server;
   const claudeVersions = createClaudeVersions({ herdr });
@@ -322,8 +326,9 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
       if (!image) return { status: 404, json: { code: 'unknown_image' } };
       return { raw: image.buffer, type: image.type };
     },
-    'GET /local': async ({ url }) => {
-      const file = readLocal(url.searchParams.get('path'), { roots: LOCAL_ROOTS });
+    'GET /local': async ({ url, res }) => {
+      res.setHeader('content-security-policy', LOCAL_FILE_POLICY);
+      const file = readLocal(url.searchParams.get('path'), { roots: localRoots });
       if (file.refused) return { status: file.refused === 'missing' ? 404 : 403, json: { code: file.refused } };
       return file.buffer ? { raw: file.buffer, type: file.type } : { json: file };
     },
@@ -360,7 +365,9 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
       if (access && !access.hasCookie(req.headers.cookie)) return send(res, { status: 401, text: accessPage(), type: 'text/html; charset=utf-8' });
       if (access) res.setHeader('set-cookie', access.setCookie());
       const html = pageHtml();
-      return send(res, { text: html.replaceAll('__CLAUDAR_SECRET__', state.secret).replaceAll('__CLAUDAR_BUILD__', buildOf(html)), type: 'text/html; charset=utf-8' });
+      const served = html.replaceAll('__CLAUDAR_SECRET__', state.secret).replaceAll('__CLAUDAR_BUILD__', buildOf(html));
+      res.setHeader('content-security-policy', `script-src 'self' ${inlineScriptSources(served).join(' ')}; ${res.getHeader('content-security-policy')}`);
+      return send(res, { text: served, type: 'text/html; charset=utf-8' });
     }
     if (journal && (url.pathname === '/journal' || url.pathname.startsWith('/journal/'))) {
       // A frame and a tab send no secret: the journal is gated like the page itself.
@@ -413,7 +420,7 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
     if (!handler) return send(res, { status: 404, json: { code: 'not_found' } });
     try {
       const body = req.method === 'GET' ? {} : await readBody(req, key === 'POST /image' || key === 'POST /file' ? MAX_IMAGE_BODY_BYTES : MAX_BODY_BYTES);
-      send(res, (await handler({ req, body, url })) ?? { status: 204 });
+      send(res, (await handler({ req, res, body, url })) ?? { status: 204 });
     } catch (err) {
       if (err instanceof BadRequest) return send(res, { status: 400, json: { code: err.code, message: err.message } });
       if (err instanceof HerdrError) return send(res, { status: err.code === 'unavailable' ? 503 : 409, json: { code: err.code, message: err.message } });
