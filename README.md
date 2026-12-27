@@ -441,7 +441,9 @@ Names of people and organisations are never listed in the repo: put them in
 | bug reports (⚑) | `~/.local/state/claudar/reports.jsonl` |
 | limits from the status line | `$XDG_RUNTIME_DIR/claudar/status/` |
 
-`CLAUDAR_PORT`, `CLAUDAR_STATE_DIR` and `CLAUDAR_EXTENSION_ID` override the defaults.
+`CLAUDAR_PORT`, `CLAUDAR_STATE_DIR` and `CLAUDAR_EXTENSION_ID` override the defaults. Without
+`CLAUDAR_STATE_DIR`, the state folder is `$XDG_STATE_HOME/claudar` when that variable is set, else
+`~/.local/state/claudar`; the paths above assume the latter (the runner's files stay there).
 
 ## Develop
 

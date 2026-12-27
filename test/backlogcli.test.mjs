@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createBacklog } from '../server/backlog.mjs';
 import { backlogRoutes } from '../server/backlogroutes.mjs';
+import { hasAnsweredPing } from './answer-ping.mjs';
 
 const CLI = fileURLToPath(new URL('../bin/claudar-backlog', import.meta.url));
 
@@ -27,6 +28,7 @@ test('add, list, link and done through a server', async (t) => {
   const dir = home();
   const routes = backlogRoutes({ backlog: createBacklog({ dir }), broadcast: () => {} });
   const server = createServer(async (req, res) => {
+    if (hasAnsweredPing(req, res, 'sekret')) return;
     let raw = '';
     for await (const chunk of req) raw += chunk;
     assert.equal(req.headers['x-claudar-secret'], 'sekret');

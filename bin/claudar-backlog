@@ -5,11 +5,12 @@
 // claudar-backlog link <id> <url>
 // Exit 0 done, 1 refused input, 2 Claudar not running.
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { isOwnServer, notOwnServer } from '../server/serverproof.mjs';
+import { defaultStateDir } from '../server/statedir.mjs';
 
 const port = process.env.CLAUDAR_PORT || '3020';
-const secretFile = join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'claudar', 'secret');
+const secretFile = join(defaultStateDir(), 'secret');
 const usage = 'usage: claudar-backlog list [--repo <repo>] [--all]\n'
   + '       claudar-backlog add <title> [--note <text>] [--repo <repo>] [--ticket <url>]\n'
   + '       claudar-backlog done <id>\n'
@@ -32,6 +33,7 @@ async function call(method, path, body) {
   let res;
   try {
     const secret = readFileSync(secretFile, 'utf8').trim();
+    if (!await isOwnServer(port, secret)) fail(`${notOwnServer(port)}: nothing was saved`, 2);
     res = await fetch(`http://127.0.0.1:${port}${path}`, {
       method,
       headers: { 'x-claudar-secret': secret, origin: `http://127.0.0.1:${port}`, ...(body ? { 'content-type': 'application/json' } : {}) },

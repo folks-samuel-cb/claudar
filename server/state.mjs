@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, chmodSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { initialSwitches, OPTIONAL } from './addons.mjs';
+import { defaultStateDir } from './statedir.mjs';
 
-export const defaultStateDir = () => process.env.CLAUDAR_STATE_DIR || join(homedir(), '.local', 'state', 'claudar');
+export { defaultStateDir };
 
 function writePrivate(path, text) {
   const tmp = `${path}.tmp`;

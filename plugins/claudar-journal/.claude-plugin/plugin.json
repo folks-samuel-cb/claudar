@@ -1,6 +1,6 @@
 {
   "name": "claudar-journal",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "description": "Rebuilds a past working day from this workstation's own records: lanes per parallel Claude session, the ticket status of each block, and proposals for what to do next. /claudar-journal asks; a local board shows the same day. Local only, pushes nothing.",
   "author": {
     "name": "noobkilar",

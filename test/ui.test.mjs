@@ -233,3 +233,9 @@ test('the spacer says when the items behind it changed', () => {
   assert.equal(sig(numbers(500)), sig(numbers(500)));
   assert.notEqual(sig(numbers(500)), sig([...numbers(499), 'changed']));
 });
+
+test('the session rows are greyed while herdr is down', () => {
+  const read = (file) => readFileSync(new URL(`../web/${file}`, import.meta.url), 'utf8');
+  assert.match(read('menu.js'), /classList\.toggle\('is-herdr-down', !S\.rows\.herdrUp\)/);
+  assert.match(read('page.html'), /#menu\.is-herdr-down :is\(\.row, \.space-flag\) \{[^}]*grayscale/);
+});

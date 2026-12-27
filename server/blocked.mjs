@@ -17,6 +17,8 @@ const DETAIL_LINES = 12;
 // What a short pane writes under a list it cut: the count of options left out, or only that something is.
 const OPTIONS_LEFT_OUT = /^\s*(?:[↑↓] \d+ more lines? · )?\+(\d+) more options?\b/;
 const MORE_BELOW = /^\s*(?:↓ \d+ more\b|↑ \d+ more lines?\b)/;
+// The count a short pane writes above a list scrolled down.
+const ABOVE_CUT = /^\s*↑ \d+ more\b/;
 const RULE_ONLY = /^[\s─━╌═│┃]*$/;
 const QUOTED = /^\s*[│┃]\s?/;
 // The line Claude Code draws above a dialog (▔ or a full rule): nothing above it belongs to the menu.
@@ -68,7 +70,7 @@ export function parseMenu(paneText) {
     return m && digitColumn(l) === column ? [{ index: Number(m[2]), label: m[3], marker: m[1] }] : [];
   });
   let q = first - 1;
-  while (q >= 0 && !lines[q].trim()) q--;
+  while (q >= 0 && (!lines[q].trim() || ABOVE_CUT.test(lines[q]))) q--;
   // Claude Code 2.1.341 draws a question behind a quote bar, wrapped over several lines.
   let questionLines = q >= 0 ? [lines[q]] : [];
   if (q >= 0 && QUOTED.test(lines[q])) {
@@ -93,8 +95,11 @@ export function parseMenu(paneText) {
   const freeText = options.find((o) => FREE_TEXT.test(o.label))
     ?? (kind === 'question' && tail.index >= 3 && !tail.marker.includes('↓') && isEndOfList(lines.slice(last + 1), tail.index, options.length) ? tail : undefined);
   const choices = options.filter((o) => o !== freeText).map(({ index, label }) => ({ index, label }));
+  const below = lines.slice(last + 1);
+  // The rows a cut list shows move with the cursor: they cannot name the menu.
+  const isCut = kind === 'question' && (options[0].index > 1 || below.some((l) => OPTIONS_LEFT_OUT.test(l) || MORE_BELOW.test(l)));
   const fingerprint = createHash('sha256')
-    .update([kind, ...detail.map((l) => l.replace(COUNTDOWN, '')), question, ...choices.map((c) => `${c.index}.${c.label}`), ...(freeText ? ['free-text'] : [])].join('\n'))
+    .update([kind, ...detail.map((l) => l.replace(COUNTDOWN, '')), question, ...(isCut ? ['cut'] : [...choices.map((c) => `${c.index}.${c.label}`), ...(freeText ? ['free-text'] : [])])].join('\n'))
     .digest('hex')
     .slice(0, 32);
   return {

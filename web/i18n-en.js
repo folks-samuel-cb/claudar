@@ -449,8 +449,6 @@ export const EN_SCANNED = {
   "Cette session tourne sur Claude Code {}, le poste a {}": "This session runs Claude Code {}, the workstation has {}",
   "Voir les étapes de ce tour": "See this turn's steps",
   "Tâche": "Task",
-  "La dernière option de Claude Code : au lieu de choisir, tu en discutes avec la session": "Claude Code's last option: instead of choosing, you talk it over with the session",
-  "Discuter de la question": "Discuss the question",
   "La mise à jour n’a pas pu démarrer.": "The update could not start.",
   "Disponible quand la session est au repos": "Available once the session is at rest",
   "Mettre à jour": "Update",

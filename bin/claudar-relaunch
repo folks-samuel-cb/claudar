@@ -3,12 +3,13 @@
 // Asks Claudar to close this session once its turn ends, then to resume it where it was.
 // Exit 0 asked, 1 refused, 2 Claudar not running.
 import { readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { isOwnServer, notOwnServer } from '../server/serverproof.mjs';
+import { defaultStateDir } from '../server/statedir.mjs';
 
 const port = process.env.CLAUDAR_PORT || '3020';
 const origin = `http://127.0.0.1:${port}`;
-const secretFile = join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'claudar', 'secret');
+const secretFile = join(defaultStateDir(), 'secret');
 const fail = (message, code = 1) => { process.stderr.write(`${message}\n`); process.exit(code); };
 
 if (process.argv.length > 2) fail('usage: claudar-relaunch');
@@ -17,9 +18,11 @@ if (!sessionId) fail('not inside a Claude Code session');
 
 let res;
 try {
+  const secret = readFileSync(secretFile, 'utf8').trim();
+  if (!await isOwnServer(port, secret)) fail(`${notOwnServer(port)}: nothing was closed`, 2);
   res = await fetch(`${origin}/session/relaunch`, {
     method: 'POST',
-    headers: { 'x-claudar-secret': readFileSync(secretFile, 'utf8').trim(), origin, 'content-type': 'application/json' },
+    headers: { 'x-claudar-secret': secret, origin, 'content-type': 'application/json' },
     body: JSON.stringify({ sessionId }),
     signal: AbortSignal.timeout(20_000),
   });

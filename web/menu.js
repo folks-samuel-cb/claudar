@@ -346,6 +346,7 @@ export function renderMenu(onSelect) {
   const root = document.getElementById('menu');
   const foot = document.getElementById('menu-foot');
   const parts = [];
+  root.classList.toggle('is-herdr-down', !S.rows.herdrUp);
   if (!S.rows.herdrUp) parts.push(el('div', { class: 'herdr-down' }, 'Terminal indisponible'));
   const all = [...S.rows.attended, ...S.rows.unattended];
   forgetUnheld(orchestrators());
