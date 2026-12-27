@@ -100,11 +100,11 @@ import { framingOf, isLocalPage } from './framing.mjs';
 import { createBoards } from './boards.mjs';
 import { folderNamed, repoNameOf } from './repodirs.mjs';
 import { createAccess } from './access.mjs';
+import { chatmodeStateDir } from './chatmodestate.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const PORT = Number(process.env.CLAUDAR_PORT || 3020);
 export const EXTENSION_ID = process.env.CLAUDAR_EXTENSION_ID || 'pojlcfhojamfdgllipkhghonjeiaaahn';
-const chatmodeState = process.env.CLAUDAR_CHATMODE_STATE || join(homedir(), '.local', 'state', 'chatmode');
 const projectsHome = process.env.CLAUDAR_PROJECTS_HOME || profile().workspace;
 const KEEPALIVE_TICK_MS = 10_000;
 
@@ -193,7 +193,7 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
   const herdrKeeper = createHerdrKeeper();
   const addonSync = createAddonSync({ state, save: () => persist(state), activeIds: () => layerAddonIds });
   const keptSpaces = createKeptSpaces({ state, persist: () => persist(state), herdr, rootLabel: () => profile().rootSpace || 'root', rootDir: () => projectsHome });
-  const hub = createHub({ herdr, onNewSession: (id) => addonSync.see(id), inactiveAddonsOf: (id) => addonSync.inactiveOf(id), onHerdrDown: () => herdrKeeper.ensure(), readingDir: join(chatmodeState, 'reading'), keepAlive: state.keepAlive, familyOf: (id) => familyOf(id) });
+  const hub = createHub({ herdr, onNewSession: (id) => addonSync.see(id), inactiveAddonsOf: (id) => addonSync.inactiveOf(id), onHerdrDown: () => herdrKeeper.ensure(), readingDir: () => join(chatmodeStateDir(), 'reading'), keepAlive: state.keepAlive, familyOf: (id) => familyOf(id) });
   const keepAlive = createKeepAlive({ herdr });
   const folderTrust = createFolderTrust({ socket: join(stateDir, 'trust', 'tmux.sock') });
   const launcher = createLauncher({ herdr, exists: existsSync, layer: writeLayer(), folderSettled: folderTrust.settled, heldPrompts: (state.heldPrompts ??= {}), save: () => persist(state) });

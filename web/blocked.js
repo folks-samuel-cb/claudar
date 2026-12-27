@@ -132,7 +132,7 @@ function unwireThread() {
   for (const n of document.querySelectorAll('.entry.ask.is-live')) {
     n.classList.remove('is-live');
     delete n.dataset.liveKey;
-    n.querySelectorAll('.ask-free, .ask-chat, .ask-live-foot').forEach((x) => x.remove());
+    n.querySelectorAll('.ask-free, .ask-live-foot').forEach((x) => x.remove());
     // An answer that landed first has already marked the chosen options: they stay.
     const isAnswered = n.classList.contains('answered');
     n.querySelectorAll('.opt').forEach((o) => { if (!isAnswered) o.classList.remove('chosen'); o.removeAttribute('role'); o.removeAttribute('tabindex'); o.onclick = null; o.onkeydown = null; });
@@ -183,8 +183,6 @@ function threadQuestionCard(row, menu, question, key) {
       o.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); choose(qi, Number(o.dataset.o)); } };
     });
     one.append(el('input', { class: 'ask-free', type: 'text', placeholder: 'Autre réponse, écrite…', value: picks[qi]?.text ?? '', oninput: (ev) => { picks[qi].text = ev.target.value; if (picks[qi].text) picks[qi].indexes = []; sync(); }, onkeydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); submit(); } } }));
-    // Claude Code's last option, under the free text: no answer, the session talks it over instead.
-    if (qs.length === 1 && !qs[qi]?.multiSelect) one.append(uiButton('Discuter de la question', { size: 'sm', class: 'ask-chat', title: 'La dernière option de Claude Code : au lieu de choisir, tu en discutes avec la session', onclick: () => send(slotCard, { pane: row.pane, shown: { fingerprint: menu.fingerprint }, questions: questionTexts(qs), answers: [{ indexes: [qs[qi].options.length + 2], multiSelect: false }] }) }));
   });
   const footSubmit = uiButton([], { tone: 'primary', onclick: submit });
   const footProgress = el('span', { class: 'muted' });

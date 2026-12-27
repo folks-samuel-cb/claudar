@@ -6,7 +6,8 @@ import { createServer } from '../server/http.mjs';
 import { HerdrError } from '../server/herdr.mjs';
 import { useProfile } from '../server/profile.mjs';
 import { createAccess } from '../server/access.mjs';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -44,6 +45,29 @@ test('the page carries the secret and the frame policy', async () => {
   assert.equal(await res.text(), `<p>${SECRET}</p>`);
   assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'self' chrome-extension:\/\/abc/);
   server.close();
+});
+
+test('the page runs only its own scripts', async () => {
+  const { server, port } = await startWith({ pageHtml: () => '<script>window.S = "__CLAUDAR_SECRET__";</script>' });
+  const res = await fetch(`http://127.0.0.1:${port}/`);
+  server.close();
+  const hash = createHash('sha256').update(`window.S = "${SECRET}";`).digest('base64');
+  assert.match(res.headers.get('content-security-policy'), new RegExp(`^script-src 'self' 'sha256-${hash.replace(/\+/g, '\\+')}'; frame-ancestors`));
+});
+
+test('a local file is served sandboxed, with no script allowed', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'claudar-local-'));
+  writeFileSync(join(dir, 'drawing.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+  writeFileSync(join(dir, 'notes.md'), '# Title');
+  const { server, port } = await startWith({ localRoots: [dir] });
+  try {
+    for (const name of ['drawing.svg', 'notes.md', 'missing.svg']) {
+      const res = await fetch(`http://127.0.0.1:${port}/local?path=${encodeURIComponent(join(dir, name))}&secret=${SECRET}`);
+      assert.equal(res.headers.get('content-security-policy'), "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'", name);
+    }
+  } finally {
+    server.close();
+  }
 });
 
 test('a browser gets the page only after giving the access code once', async () => {
