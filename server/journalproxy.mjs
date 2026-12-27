@@ -1,14 +1,12 @@
 // The day journal under /journal/. Access is checked by the caller; only the page's own scripts run,
 // since it now shares Claudar's origin. Its server, on a port of its own, answers this proxy only.
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { request } from 'node:http';
 import { Worker } from 'node:worker_threads';
 import { createCalendarList, createCalendarSync } from './journalsync.mjs';
+import { inlineScriptSources } from './csp.mjs';
 
-const policyOf = (html) => {
-  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => `'sha256-${createHash('sha256').update(m[1]).digest('base64')}'`);
-  return `default-src 'self'; script-src ${scripts.join(' ')}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'`;
-};
+const policyOf = (html) => `default-src 'self'; script-src ${inlineScriptSources(html).join(' ')}; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'`;
 
 const reply = (res, status, json) => res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify(json));
 
