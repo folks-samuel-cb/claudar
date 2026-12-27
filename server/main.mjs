@@ -200,8 +200,8 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
   launcher.resumeHeldPrompts();
   let server;
   const broadcast = (event, data) => server?.broadcast(event, data);
-  const explainer = createExplainer({ runner: runnerFromEnv(), file: join(homedir(), '.local', 'state', 'claudar', 'explanations.json') });
-  const translator = createTranslator({ runner: runnerFromEnv(), file: join(homedir(), '.local', 'state', 'claudar', 'translations.json') });
+  const explainer = createExplainer({ runner: runnerFromEnv(), file: join(stateDir, 'explanations.json') });
+  const translator = createTranslator({ runner: runnerFromEnv(), file: join(stateDir, 'translations.json') });
   const perfReports = [];
   explainer.events.on('explained', (texts) => broadcast('explained', { texts }));
   explainer.events.on('unavailable', (keys) => broadcast('explained', { failed: keys }));
@@ -530,8 +530,8 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
       claudarDir: join(here, '..'),
       // Data a shipped addon saved while its code was still Claudar's own.
       savedState: (key) => (['cancelledDrafts', 'automations', 'closePending'].includes(key) ? structuredClone(state[key]) : undefined),
-      draftsDir: join(homedir(), '.local', 'state', 'claudar', 'drafts'),
-      journalDir: join(homedir(), '.local', 'state', 'claudar'),
+      draftsDir: join(stateDir, 'drafts'),
+      journalDir: stateDir,
       config: profile().addons?.[id] ?? {},
       dataDir,
       createRun: ({ command, cwd, onChange = () => {} }) => createRun({ spawn, command, cwd, askpass, onChange: () => { onChange(); broadcast('updates', {}); } }),

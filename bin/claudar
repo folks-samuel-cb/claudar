@@ -23,7 +23,7 @@ case "${1:-open}" in
       xdg-open "$url"
     fi
     ;;
-  code) cat "${CLAUDAR_STATE_DIR:-$HOME/.local/state/claudar}/access-code" ;;
+  code) cat "${CLAUDAR_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/claudar}/access-code" ;;
   update) exec bash "$here/scripts/update.sh" ;;
   addon) shift; exec node "$here/scripts/addon.mjs" "$@" ;;
   *) echo "usage: claudar serve|runner|open|build|code|addon|update" >&2; exit 2 ;;

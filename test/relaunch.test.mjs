@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRelauncher, EXPIRY_MS, SETTLE_MS } from '../server/relaunch.mjs';
 import { createSelfCloser } from '../server/selfclose.mjs';
+import { hasAnsweredPing } from './answer-ping.mjs';
 
 const RULE = '─'.repeat(40);
 const EMPTY = `${RULE}\n❯ \n${RULE}`;
@@ -210,6 +211,7 @@ const run = (env, args = []) => new Promise((resolve) => {
 async function listen(t, answer) {
   const asked = [];
   const server = createServer(async (req, res) => {
+    if (hasAnsweredPing(req, res, 'sekret')) return;
     let raw = '';
     for await (const chunk of req) raw += chunk;
     asked.push([req.method, req.url, req.headers['x-claudar-secret'], JSON.parse(raw)]);

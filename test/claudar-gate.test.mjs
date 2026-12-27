@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hasAnsweredPing } from './answer-ping.mjs';
 
 const CLI = fileURLToPath(new URL('../bin/claudar-gate', import.meta.url));
 
@@ -49,6 +50,7 @@ async function stub(t, m, { command = 'true', answers = {} } = {}) {
     '/flow/show': () => ({ json: { gates: [{ id: 'tests', state: 'ready', by: 'command' }], cwd: m.repo, planFolder: m.planFolder, sessionGate: 'plan' } }),
   };
   const server = createServer(async (req, res) => {
+    if (hasAnsweredPing(req, res, 'sekret')) return;
     let raw = '';
     for await (const chunk of req) raw += chunk;
     const body = JSON.parse(raw);

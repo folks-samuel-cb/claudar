@@ -1,11 +1,11 @@
 // ~/.local/state/claudar/journal: the rebuildable day models, the Jira statuses the skill fetched, and the
 // developer's answers. Answers are append-only so the board and the CLI can both write without a lock.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { stateDir } from './statedir.mjs';
 
 export function journalDir() {
-  const dir = process.env.CLAUDAR_JOURNAL_DIR || join(homedir(), '.local', 'state', 'claudar', 'journal');
+  const dir = process.env.CLAUDAR_JOURNAL_DIR || join(stateDir(), 'journal');
   mkdirSync(dir, { recursive: true });
   return dir;
 }

@@ -1,9 +1,9 @@
 import { isDefaultName } from './names.mjs';
+import { defaultStateDir } from './statedir.mjs';
 import { existsSync, readdirSync, readFileSync, openSync, readSync, closeSync, fstatSync, statSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 
-export const activityDir = () => process.env.CLAUDAR_JOURNAL_ACTIVITY_DIR || join(homedir(), '.local', 'state', 'claudar', 'journal', 'activity');
+export const activityDir = () => process.env.CLAUDAR_JOURNAL_ACTIVITY_DIR || join(defaultStateDir(), 'journal', 'activity');
 const DAY_MS = 86_400_000;
 const HEAD_BYTES = 64 * 1024;
 const TAIL_BYTES = 64 * 1024;

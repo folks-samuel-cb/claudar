@@ -9,6 +9,7 @@ import { BUILTIN, OPTIONAL, createCatalog } from '../server/addons.mjs';
 import { ADDON_ID, addonsDir, givenBy, loadInstalled, readManifest, readSources } from '../server/installed.mjs';
 import { dropAddon, placeAddon, promptingClone, recordOf, stageAddon } from '../server/addoninstall.mjs';
 import { defaultStateDir, loadState, saveState } from '../server/state.mjs';
+import { isOwnServer, notOwnServer } from '../server/serverproof.mjs';
 
 const refused = (message) => ({ isDone: false, message });
 const done = (message) => ({ isDone: true, message });
@@ -57,6 +58,7 @@ async function ask(path, body) {
   try { secret = readFileSync(join(defaultStateDir(), 'secret'), 'utf8').trim(); } catch { return null; }
   const origin = `http://127.0.0.1:${port()}`;
   try {
+    if (!await isOwnServer(port(), secret)) return { status: 0, data: { message: notOwnServer(port()) } };
     const res = await fetch(`${origin}${path}`, {
       method: body ? 'POST' : 'GET',
       headers: { 'x-claudar-secret': secret, origin, 'content-type': 'application/json' },

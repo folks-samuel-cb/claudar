@@ -9,6 +9,7 @@ import { extname } from 'node:path';
 import { readLocal } from './localfile.mjs';
 import { inlineScriptSources } from './csp.mjs';
 import { accessPage } from './access.mjs';
+import { proofOf } from './serverproof.mjs';
 import { WEBAPP_FILES } from './webapp.mjs';
 import { homedir } from 'node:os';
 
@@ -354,6 +355,8 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
     const url = new URL(req.url, `http://${host}`);
     const key = `${req.method} ${url.pathname}`;
     if (loopWatch && key !== 'GET /events') res.on('close', loopWatch.track(key));
+
+    if (key === 'GET /api/ping') return send(res, { json: { proof: proofOf(state.secret, url.searchParams.get('nonce') ?? '') } });
 
     if (access && key === 'POST /') {
       const form = await readForm(req).catch(() => null);
