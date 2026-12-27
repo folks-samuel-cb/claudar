@@ -150,6 +150,8 @@ a { color: var(--info, var(--primary)); }
 .fill { height: 4px; border-radius: 2px; background: var(--surface-high); flex: 1; min-width: 40px; overflow: hidden; }
 .fill > i { display: block; height: 100%; background: var(--tertiary); }
 .herdr-down { margin: 8px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--error) 15%, transparent); color: var(--error); font-weight: 700; }
+#menu.is-herdr-down :is(.row, .space-flag) { opacity: .5; filter: grayscale(1); }
+#menu.is-herdr-down .row * { animation: none !important; }
 
 /* Recent sessions */
 dialog.wide { width: min(860px, 94vw); max-height: 86vh; padding: 0; overflow: hidden; }
@@ -193,7 +195,6 @@ dialog.wide { width: min(860px, 94vw); max-height: 86vh; padding: 0; overflow: h
 .remote-toggle.on i::after { transform: translateX(10px); background: var(--on-tertiary); }
 .remote-toggle:disabled { opacity: .6; cursor: progress; }
 
-.ask-chat { margin-top: 6px; align-self: flex-start; }
 .layer-update[hidden] { display: none; }
 .layer-update { padding: 10px 16px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
 .lu-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

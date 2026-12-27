@@ -156,7 +156,8 @@ export function createHub({ herdr, root = projectsRoot(), readingDir, now = Date
   }
 
   function readReading(s) {
-    const reading = readingDir && s.pane ? readJson(join(readingDir, `${s.pane}.json`)) : null;
+    const dir = typeof readingDir === 'function' ? readingDir() : readingDir;
+    const reading = dir && s.pane ? readJson(join(dir, `${s.pane}.json`)) : null;
     const key = JSON.stringify(reading);
     if (key === s.readingKey) return;
     s.readingKey = key;
