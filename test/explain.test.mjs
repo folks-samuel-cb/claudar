@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { once } from 'node:events';
 import { createExplainer, explainKey, explainPrompt, needsExplaining, parseExplanations, runnerFromEnv } from '../server/explain.mjs';
 
 const JIRA = ['mcp__claude_ai_Atlassian_MCP__createJiraIssue', { cloudId: 'acme.atlassian.net', projectKey: 'ABC', issueType: 'Story' }];
@@ -17,7 +18,6 @@ function fakeRunner(answer) {
   };
   return { jobs, fetchImpl };
 }
-const settle = () => new Promise((r) => setTimeout(r, 40));
 
 test('needsExplaining: MCP calls and commands with no description, nothing else', () => {
   assert.equal(needsExplaining(...JIRA), true);
@@ -52,10 +52,11 @@ test('calls are batched into one Haiku text job, answered by event, then served 
   const ex = createExplainer({ runner: { base: 'http://r', token: 't' }, file, fetchImpl, batchMs: 5, pollMs: 1 });
   const got = [];
   ex.events.on('explained', (t) => got.push(t));
+  const explained = once(ex.events, 'explained');
   const first = ex.request([{ name: JIRA[0], input: JIRA[1] }, { name: MOVE[0], input: MOVE[1] }]);
   assert.deepEqual(first.texts, {});
   ex.request([{ name: JIRA[0], input: JIRA[1] }]);
-  await settle();
+  await explained;
   assert.equal(jobs.length, 1, 'one job for both calls, the repeat included');
   assert.deepEqual([jobs[0].mode, jobs[0].model, jobs[0].caller], ['text', 'haiku', 'claudar']);
   assert.deepEqual(got, [{ [first.keys[0]]: 'Crée une story dans ABC', [first.keys[1]]: 'Déplace ABC-9584' }]);
@@ -71,11 +72,11 @@ test('a runner that fails is left alone for a while, and nothing is asked withou
   const ex = createExplainer({ runner: { base: 'http://r', token: 't' }, file, fetchImpl, batchMs: 5, pollMs: 1 });
   const lost = [];
   ex.events.on('unavailable', (keys) => lost.push(...keys));
+  const unavailable = once(ex.events, 'unavailable');
   ex.request([{ name: JIRA[0], input: JIRA[1] }]);
-  await settle();
+  await unavailable;
   assert.equal(lost.length, 1);
   assert.equal(ex.request([{ name: MOVE[0], input: MOVE[1] }]).isAvailable, false);
-  await settle();
   assert.equal(calls, 1);
   const none = createExplainer({ runner: null, file, fetchImpl, batchMs: 5 });
   assert.equal(none.request([{ name: JIRA[0], input: JIRA[1] }]).isAvailable, false);
