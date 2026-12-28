@@ -217,7 +217,7 @@ function typedNode(e, mode, type) {
 function compactNotice(e) {
   const title = selectedRow()?.title ?? 'Session';
   toast(`${title} : contexte compacté${e.preTokens ? ` (${formatTokens(e.preTokens)} tokens)` : ''}. Claude repart d’un résumé.`);
-  notifyDesktop({ title: 'Contexte compacté', text: title, tag: `compacted-${S.selected}` });
+  notifyDesktop({ id: `compacted-${S.selected}-${e.at}`, title: 'Contexte compacté', text: title, key: `compacted-${S.selected}` });
 }
 
 // « Appelle Atlassian › getJiraIssue », « Lit », « Cherche dans le code »: the action in the family

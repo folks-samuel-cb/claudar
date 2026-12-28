@@ -50,7 +50,7 @@ function paintSecrets() {
   secretShown = { id: ask.id, dialog };
   document.body.append(dialog);
   input.focus();
-  notifyDesktop({ title: 'Secret demandé', text: ask.label, tag: `secret-${ask.id}` });
+  notifyDesktop({ id: `secret-${ask.id}`, title: 'Secret demandé', text: ask.label });
 }
 
 export function secretsChanged(asks) {

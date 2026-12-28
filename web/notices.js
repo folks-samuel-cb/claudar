@@ -14,6 +14,7 @@ let shownNotices = [];
 const noticeStack = el('div', { class: 'notice-stack', role: 'status' });
 const noticeChannel = 'BroadcastChannel' in window ? new BroadcastChannel('claudar-notices') : null;
 const seenElsewhere = new Set();
+const onDesktop = new Map();
 
 export const desktopState = () => ('Notification' in window ? Notification.permission : 'unsupported');
 export const askForDesktop = () => ('Notification' in window ? Notification.requestPermission() : Promise.resolve('unsupported'));
@@ -30,12 +31,16 @@ export function setupNotices({ open, selected }) {
 }
 
 // The system's notification alone, unless the developer is looking at this page.
-export function notifyDesktop({ title, text = '', tag, isForced = false, onOpen = () => {} }) {
+export function notifyDesktop({ id, title, text = '', key = null, isForced = false, onOpen = () => {} }) {
   if ((isLookedAt() && !isForced) || desktopState() !== 'granted') return;
   try {
-    // Every open page asks for it: with the same tag the system shows one.
-    const shown = new Notification(translateText(title), { body: text, tag, icon: document.querySelector('link[rel="icon"]')?.href });
+    // Every open page asks for it: with the same tag the system shows one. The tag is the notice's own, since
+    // replacing an earlier notification updates it without a banner or a sound.
+    const shown = new Notification(translateText(title), { body: text, tag: id, icon: document.querySelector('link[rel="icon"]')?.href });
     shown.onclick = () => { window.focus(); shown.close(); onOpen(); };
+    if (!key) return;
+    onDesktop.get(key)?.close();
+    onDesktop.set(key, shown);
   } catch { /* Chrome on Android has the class and refuses the call: the card is there. */ }
 }
 
@@ -86,7 +91,7 @@ export function showNotice(notice, { selected = null, isForced = false } = {}) {
   if (isLookedAt()) noticeChannel?.postMessage(notice.id);
   if (!notice.isOnDesktop) return;
   const onOpen = () => { shownNotices.find((one) => one.notice === notice)?.drop(); openNotice(notice); };
-  const send = () => { if (!seenElsewhere.has(notice.id)) notifyDesktop({ ...notice, tag: key ?? notice.id, isForced, onOpen }); };
+  const send = () => { if (!seenElsewhere.has(notice.id)) notifyDesktop({ ...notice, key, isForced, onOpen }); };
   if (isForced) send();
   else setTimeout(send, LISTEN_MS);
 }
