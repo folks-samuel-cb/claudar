@@ -16,7 +16,7 @@ import { Worker } from 'node:worker_threads';
 import { createHerdrClient } from './herdr.mjs';
 import { withPaneSessions } from './panesessions.mjs';
 import { guardPrompts } from './writer.mjs';
-import { createAddonSend } from './addonsend.mjs';
+import { createAddonPrompt, createAddonSend } from './addonsend.mjs';
 import { createHub } from './hub.mjs';
 import { createJournal } from './journalproxy.mjs';
 import { appearanceRoute, writeAppearance } from './appearance.mjs';
@@ -47,7 +47,7 @@ import { commandsOf } from './commands.mjs';
 import { createForges, forgeCommandOf } from '../web/forge.js';
 import { liveRefOf } from './forgerefs.mjs';
 import { createAutoCompact, projectNoteDir } from './autocompact.mjs';
-import { moveSessionSettings } from './cleared.mjs';
+import { cancelClosesOfCleared, moveSessionSettings } from './cleared.mjs';
 import { createExplainer, runnerFromEnv } from './explain.mjs';
 import { createTranslator } from './translate.mjs';
 import { createOrchestrator } from './orchestrator.mjs';
@@ -101,11 +101,11 @@ import { framingOf, isLocalPage } from './framing.mjs';
 import { createBoards } from './boards.mjs';
 import { folderNamed, repoNameOf } from './repodirs.mjs';
 import { createAccess } from './access.mjs';
+import { chatmodeStateDir } from './chatmodestate.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const PORT = Number(process.env.CLAUDAR_PORT || 3020);
 export const EXTENSION_ID = process.env.CLAUDAR_EXTENSION_ID || 'pojlcfhojamfdgllipkhghonjeiaaahn';
-const chatmodeState = process.env.CLAUDAR_CHATMODE_STATE || join(homedir(), '.local', 'state', 'chatmode');
 const projectsHome = process.env.CLAUDAR_PROJECTS_HOME || profile().workspace;
 const KEEPALIVE_TICK_MS = 10_000;
 
@@ -194,15 +194,15 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
   const herdrKeeper = createHerdrKeeper();
   const addonSync = createAddonSync({ state, save: () => persist(state), activeIds: () => layerAddonIds });
   const keptSpaces = createKeptSpaces({ state, persist: () => persist(state), herdr, rootLabel: () => profile().rootSpace || 'root', rootDir: () => projectsHome });
-  const hub = createHub({ herdr, onNewSession: (id) => addonSync.see(id), inactiveAddonsOf: (id) => addonSync.inactiveOf(id), onHerdrDown: () => herdrKeeper.ensure(), readingDir: join(chatmodeState, 'reading'), keepAlive: state.keepAlive, familyOf: (id) => familyOf(id) });
+  const hub = createHub({ herdr, onNewSession: (id) => addonSync.see(id), inactiveAddonsOf: (id) => addonSync.inactiveOf(id), onHerdrDown: () => herdrKeeper.ensure(), readingDir: () => join(chatmodeStateDir(), 'reading'), keepAlive: state.keepAlive, familyOf: (id) => familyOf(id) });
   const keepAlive = createKeepAlive({ herdr });
   const folderTrust = createFolderTrust({ socket: join(stateDir, 'trust', 'tmux.sock') });
   const launcher = createLauncher({ herdr, exists: existsSync, layer: writeLayer(), folderSettled: folderTrust.settled, heldPrompts: (state.heldPrompts ??= {}), save: () => persist(state) });
   launcher.resumeHeldPrompts();
   let server;
   const broadcast = (event, data) => server?.broadcast(event, data);
-  const explainer = createExplainer({ runner: runnerFromEnv(), file: join(homedir(), '.local', 'state', 'claudar', 'explanations.json') });
-  const translator = createTranslator({ runner: runnerFromEnv(), file: join(homedir(), '.local', 'state', 'claudar', 'translations.json') });
+  const explainer = createExplainer({ runner: runnerFromEnv(), file: join(stateDir, 'explanations.json') });
+  const translator = createTranslator({ runner: runnerFromEnv(), file: join(stateDir, 'translations.json') });
   const perfReports = [];
   explainer.events.on('explained', (texts) => broadcast('explained', { texts }));
   explainer.events.on('unavailable', (keys) => broadcast('explained', { failed: keys }));
@@ -347,10 +347,14 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
   hub.on('cleared', ({ from, to }) => {
     hooks('cleared', { from, to });
     const hasMovedChild = orchestrator.moveSession(from, to);
+    cancelClosesOfCleared({ from, to, closeWatch, selfCloser, onCancelled: (id) => hooks('closeCancelled', id) }).catch(() => {});
     if (!moveSessionSettings(state, from, to) && !hasMovedChild) return;
     persist(state);
     broadcast('outbox', outbox.list());
+    broadcast('unseen', outbox.unseen());
+    outbox.settle(to, hub.session(to)?.entries ?? []);
   });
+  hub.on('entries', ({ sessionId, entries }) => outbox.settle(sessionId, entries));
   const relauncher = createRelauncher({
     rowOf: (id) => allRows().find((r) => r.sessionId === id) ?? null,
     read: (pane) => herdr.read(pane, { source: 'visible', format: 'ansi' }),
@@ -518,6 +522,7 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
 
   const sessionsDir = join(homedir(), '.claude', 'sessions');
   const startedRows = () => { const starts = sessionStarts(sessionsDir); return allRows().map((r) => ({ ...r, startedAt: starts.get(r.sessionId) ?? null })); };
+  const addonSend = createAddonSend({ rows: allRows, isBusy: (sessionId) => Boolean(hub.isBusy?.(sessionId)), herdr, outbox, skillsOf, compactIfCold: async (row) => Boolean(await hub.compactIfCold?.(row)) });
   const contextFor = (id) => {
     const dataDir = join(stateDir, 'addons', id);
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -525,8 +530,8 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
       rows: startedRows,
       session: (sessionId) => hub.session(sessionId) ?? null,
       transcriptLines: (sessionId) => { const path = hub.session(sessionId)?.path; return path ? new Tail(path).read() : []; },
-      prompt: (pane, text) => herdr.prompt(pane, text),
-      send: createAddonSend({ rows: allRows, isBusy: (sessionId) => Boolean(hub.isBusy?.(sessionId)), herdr, outbox }),
+      prompt: createAddonPrompt({ rows: allRows, send: addonSend }),
+      send: addonSend,
       worktrees: (options) => worktrees.state(options),
       start: ({ cwd, repo, prompt, label }) => launcher.start({ cwd: cwd ?? directoryForRepo(repo ?? null), prompt, label }),
       notify: (notice) => notices.ofAddon(id, notice ?? {}),
@@ -538,8 +543,8 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
       claudarDir: join(here, '..'),
       // Data a shipped addon saved while its code was still Claudar's own.
       savedState: (key) => (['cancelledDrafts', 'automations', 'closePending'].includes(key) ? structuredClone(state[key]) : undefined),
-      draftsDir: join(homedir(), '.local', 'state', 'claudar', 'drafts'),
-      journalDir: join(homedir(), '.local', 'state', 'claudar'),
+      draftsDir: join(stateDir, 'drafts'),
+      journalDir: stateDir,
       config: profile().addons?.[id] ?? {},
       dataDir,
       createRun: ({ command, cwd, onChange = () => {} }) => createRun({ spawn, command, cwd, askpass, onChange: () => { onChange(); broadcast('updates', {}); } }),

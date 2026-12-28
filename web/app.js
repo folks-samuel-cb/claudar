@@ -44,7 +44,7 @@ import { isNoticeCovered } from './sessionline.js';
 import { startSelfUpdate } from './selfupdate.js';
 import { installTranslation, addDictionary, LANGUAGES, currentLanguage, uiLocale } from './i18n.js';
 import { EN } from './i18n-en.js';
-import { setProfile, webProfile, formatTokens, markdown, relativeTime, durationText, isInterruptible, typesIntoComposer, isTypingField, normalizeLayout, revealBeside, ansiNodes, rangeFillOf, lastUsedText, slackMrkdwn, slackAppLink, crumbsOf } from './format.js';
+import { setProfile, webProfile, formatTokens, markdown, relativeTime, durationText, isInterruptible, typesIntoComposer, isTypingField, normalizeLayout, revealBeside, ansiNodes, rangeFillOf, lastUsedText, slackMrkdwn, slackAppLink, crumbsOf, mergeUnseen } from './format.js';
 import { jsonTree } from './jsontree.js';
 import { uiButton, uiIconButton, uiCloseButton, uiSegmented, uiTab, uiChip, uiCard, uiWindowHead, uiEmpty, uiPager, uiSwitch } from './ui.js';
 
@@ -590,6 +590,7 @@ async function boot() {
     S.theme = state.data.theme;
     applyTheme(S.theme);
     S.outbox = state.data.outbox ?? {};
+    S.pending = mergeUnseen(S.pending, state.data.unseen ?? {});
     setProfile(state.data.profile);
     startUpdates({ hasOldSetting: webProfile().has.oldLayerUpdate });
     startSelfUpdate();
@@ -627,7 +628,7 @@ async function boot() {
       wasLost = false;
       S.blocked = {};
       if (S.selected) select(S.selected, { focus: false });
-      api.state().then((r) => { if (r.ok) { S.outbox = r.data.outbox ?? {}; renderPending(); } });
+      api.state().then((r) => { if (r.ok) { S.outbox = r.data.outbox ?? {}; S.pending = mergeUnseen(S.pending, r.data.unseen ?? {}); renderPending(); } });
       api.limits().then((r) => { if (r.ok) { S.limits = r.data; renderLimits(); renderStatsOnly(); } });
       refreshCatalog().then(renderAddons);
     },
@@ -679,16 +680,15 @@ async function boot() {
       S.outbox = outbox;
       renderPending();
     },
-    explained: (data) => onExplained(data),
-    'outbox-sent': ({ sessionId, item, isPanel }) => {
-      // A panel opened from the queue shows here like one sent directly; it never reaches the transcript.
-      if (isPanel) {
-        const row = allRows().find((r) => r.sessionId === sessionId);
-        if (sessionId === S.selected && row) openTerminal(row, { isAuto: true });
-        return;
-      }
-      S.pending[sessionId] = [...(S.pending[sessionId] ?? []), { text: item.text, at: Date.now() }];
+    unseen: (unseen) => {
+      S.pending = mergeUnseen(S.pending, unseen);
       renderPending();
+    },
+    explained: (data) => onExplained(data),
+    'outbox-sent': ({ sessionId, isPanel }) => {
+      // A panel opened from the queue shows here like one sent directly; it never reaches the transcript.
+      const row = allRows().find((r) => r.sessionId === sessionId);
+      if (isPanel && sessionId === S.selected && row) openTerminal(row, { isAuto: true });
     },
     limits: (limits) => {
       S.limits = limits;

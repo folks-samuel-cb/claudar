@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { randomBytes } from 'node:crypto';
+import { settlePending } from '../web/format.js';
 
 // While Claude works or waits on a question, a message stays here, editable, until the turn ends.
 // the developer's choice, kept on purpose: never type into a turn in progress, even though Claude Code would
@@ -29,12 +30,47 @@ export function batchesOf(items) {
   return batches;
 }
 
+// Built-ins that end or leave the conversation write no line that could be matched.
+const LEAVES_NO_TRACE = /^\s*\/(clear|exit|quit|resume|rewind|branch|login|logout|remote-control|plan|add-dir|terminal-setup|keybindings|install-github-app|statusline)(\s|$)/;
+const UNSEEN_KEPT_MS = 7 * 24 * 3_600_000;
+
 // Messages held for a session, kept in the saved state so a reload or a restart loses none of them.
-export function createOutbox({ state, save, herdr, isBusy = () => false, skillsOf = () => [] }) {
+export function createOutbox({ state, save, herdr, isBusy = () => false, skillsOf = () => [], now = Date.now }) {
   const events = new EventEmitter();
   const sending = new Set();
   let latestRows = [];
   state.outbox = state.outbox && typeof state.outbox === 'object' ? state.outbox : {};
+
+  // Typed and not read in the transcript yet.
+  state.unseen = state.unseen && typeof state.unseen === 'object' ? state.unseen : {};
+  const unseenChanged = () => {
+    for (const [id, items] of Object.entries(state.unseen)) if (!items.length) delete state.unseen[id];
+    save();
+    events.emit('unseen', state.unseen);
+  };
+  const dropUnseen = (ids) => {
+    for (const [sessionId, items] of Object.entries(state.unseen)) state.unseen[sessionId] = items.filter((x) => !ids.includes(x.id));
+  };
+
+  // Recorded before typing: the transcript can show the message before `type` resolves.
+  async function deliver(sessionId, messages, type) {
+    const tracked = messages
+      .filter(({ text }) => !LEAVES_NO_TRACE.test(text) && !opensPanel(text, skillsOf(sessionId)))
+      .map(({ id = randomBytes(6).toString('hex'), text, draft = { value: text, attached: [] } }) => ({ id, text, draft, at: now() }));
+    if (!tracked.length) return type();
+    // Across every session: a closed one is never sent to again.
+    for (const [id, items] of Object.entries(state.unseen)) state.unseen[id] = items.filter((x) => x.at > now() - UNSEEN_KEPT_MS);
+    state.unseen[sessionId] = [...(state.unseen[sessionId] ?? []), ...tracked];
+    save();
+    try {
+      await type();
+    } catch (err) {
+      dropUnseen(tracked.map((x) => x.id));
+      unseenChanged();
+      throw err;
+    }
+    unseenChanged();
+  }
 
   const changed = () => {
     for (const [id, items] of Object.entries(state.outbox)) if (!items.length) delete state.outbox[id];
@@ -44,7 +80,24 @@ export function createOutbox({ state, save, herdr, isBusy = () => false, skillsO
 
   return {
     events,
+    deliver,
     list: () => state.outbox,
+    unseen: () => state.unseen,
+    forget(sessionId, id) {
+      if (!(state.unseen[sessionId] ?? []).some((x) => x.id === id)) return false;
+      dropUnseen([id]);
+      unseenChanged();
+      return true;
+    },
+    settle(sessionId, entries) {
+      const items = state.unseen[sessionId];
+      if (!items?.length) return;
+      const since = Math.min(...items.map((x) => x.at)) - 5000;
+      const left = settlePending(items, entries.filter((e) => Date.parse(e.at) >= since));
+      if (left.length === items.length) return;
+      state.unseen[sessionId] = left;
+      unseenChanged();
+    },
     hold(sessionId, { text, draft }) {
       const item = { id: randomBytes(6).toString('hex'), text, draft, at: Date.now() };
       state.outbox[sessionId] = [...(state.outbox[sessionId] ?? []), item];
@@ -70,7 +123,7 @@ export function createOutbox({ state, save, herdr, isBusy = () => false, skillsO
           for (const batch of batchesOf(state.outbox[sessionId] ?? [])) {
             if (batch.some((item) => !(state.outbox[sessionId] ?? []).includes(item))) break;
             try {
-              await herdr.prompt(row.pane, batch.map((item) => item.text).join('\n\n'));
+              await deliver(sessionId, batch, () => herdr.prompt(row.pane, batch.map((item) => item.text).join('\n\n')));
               for (const [id, items] of Object.entries(state.outbox)) state.outbox[id] = items.filter((x) => !batch.includes(x));
               for (const item of batch) events.emit('sent', { sessionId, item, isPanel: opensPanel(item.text, skillsOf(sessionId)) });
             } catch (err) {

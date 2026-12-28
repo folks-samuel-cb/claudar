@@ -3,7 +3,6 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readConfig } from '../src/config.mjs';
@@ -14,6 +13,7 @@ import { importActivity } from '../src/import.mjs';
 import { calendarEvents } from '../src/meetings.mjs';
 import { appendAnswer, journalDir, readReports, statusEntryFromJira, writeCalendar, writeStatus } from '../src/store.mjs';
 import { createAccess } from '../src/access.mjs';
+import { stateDir } from '../src/statedir.mjs';
 
 const port = () => Number(process.env.CLAUDAR_JOURNAL_PORT || 3022);
 const url = () => `http://localhost:${port()}/`;
@@ -76,7 +76,7 @@ function spawnServer() {
 }
 
 // Claudar serves the journal itself once installed.
-const hasCockpit = () => existsSync(join(process.env.CLAUDAR_STATE_DIR || join(homedir(), '.local', 'state', 'claudar'), 'state.json'));
+const hasCockpit = () => existsSync(join(stateDir(), 'state.json'));
 
 // Run by the plugin's SessionStart hook: whatever it prints would reach the session's context, so
 // it prints nothing, and it never fails a session start.

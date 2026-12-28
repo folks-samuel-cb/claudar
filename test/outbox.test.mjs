@@ -99,3 +99,41 @@ test('a refusal of a moved batch marks the message where it now is', async () =>
   assert.deepEqual(Object.keys(state.outbox), ['s2']);
   assert.deepEqual(state.outbox.s2.map((x) => x.error), ['refused', undefined]);
 });
+
+test('a typed message is kept until the transcript shows it', async () => {
+  const state = {};
+  let atMs = Date.parse('2026-01-01T10:00:00Z');
+  const outbox = createOutbox({ state, save: () => {}, herdr: {}, now: () => atMs });
+  await outbox.deliver('s1', [{ text: 'bonjour' }], async () => {});
+  atMs += 1000;
+  await outbox.deliver('s1', [{ text: 'encore' }], async () => {});
+  outbox.settle('s1', [{ kind: 'prompt', text: 'bonjour', at: '2025-12-31T00:00:00Z' }]);
+  assert.deepEqual(state.unseen.s1.map((x) => x.text), ['bonjour', 'encore']);
+  outbox.settle('s1', [{ kind: 'prompt', text: 'bonjour', at: '2026-01-01T10:00:02Z' }]);
+  assert.deepEqual(state.unseen.s1.map((x) => x.text), ['encore']);
+  assert.equal(outbox.forget('s1', state.unseen.s1[0].id), true);
+  assert.equal(state.unseen.s1, undefined);
+});
+
+test('a message that could not be typed, a panel command and a /clear are not awaited', async () => {
+  const state = {};
+  const outbox = createOutbox({ state, save: () => {}, herdr: {} });
+  await assert.rejects(outbox.deliver('s1', [{ text: 'x' }], async () => { throw new Error('refused'); }));
+  await outbox.deliver('s1', [{ text: '/context' }], async () => {});
+  await outbox.deliver('s1', [{ text: '/clear' }], async () => {});
+  assert.deepEqual(state.unseen, {});
+});
+
+test('a held message is awaited under its own id once it left', async () => {
+  const { outbox, state } = setup();
+  const item = outbox.hold('s1', { text: 'un', draft: { value: 'un', attached: [] } });
+  await outbox.flush([{ sessionId: 's1', pane: 'w1:p1', status: 'idle' }]);
+  assert.deepEqual(state.unseen.s1.map((x) => x.id), [item.id]);
+});
+
+test('a week-old message of a closed session is let go at the next send', async () => {
+  const state = { unseen: { gone: [{ id: 'a', text: 'vieux', at: 0 }] } };
+  const outbox = createOutbox({ state, save: () => {}, herdr: {}, now: () => 8 * 24 * 3_600_000 });
+  await outbox.deliver('s1', [{ text: 'neuf' }], async () => {});
+  assert.deepEqual(Object.keys(state.unseen), ['s1']);
+});

@@ -1,4 +1,4 @@
-import { S, el, api, selectedRow, toast } from './api.js';
+import { S, el, api, allRows, selectedRow, toast } from './api.js';
 import { recallUi, rememberUi } from './uistate.js';
 import { draftSync, mergeDraft, sentDraftKey } from './draftsync.js';
 
@@ -552,9 +552,24 @@ function restoreDraft(draft) {
   textarea.focus();
 }
 
-// The held bubble's buttons: both take the message back from the server; edit puts it in the composer.
+const resending = new Set();
+
+// Only ever on a click: the first copy may still be sitting in the terminal.
+async function resend(sessionId, item) {
+  const row = allRows().find((r) => r.sessionId === sessionId);
+  if (!row?.pane || resending.has(item.id)) return;
+  resending.add(item.id);
+  const res = await api.prompt(row.pane, item.text, { sessionId, draft: item.draft });
+  if (res.ok) await api.unseenForget(sessionId, item.id);
+  else toast(res.data?.message || 'Envoi refusé.');
+  resending.delete(item.id);
+}
+
+// The bubbles' buttons. A held one is taken back from the server; edit puts it in the composer.
 document.addEventListener('claudar:held', async (e) => {
   const { sessionId, item, action } = e.detail;
+  if (action === 'resend') return resend(sessionId, item);
+  if (action === 'forget') return api.unseenForget(sessionId, item.id);
   if (action === 'force') {
     const forced = await api.outboxForce(sessionId, item.id);
     if (forced.ok) { S.outbox[sessionId] = (S.outbox[sessionId] ?? []).filter((x) => x.id !== item.id); renderPending(); return; }

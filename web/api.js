@@ -52,6 +52,7 @@ export const api = {
   pastSession: (sessionId) => call('GET', `/session/transcript?sessionId=${encodeURIComponent(sessionId)}`),
   select: (sessionId, focus = true) => call('POST', '/select', { sessionId, focus }),
   prompt: (pane, text, extra = {}) => call('POST', '/prompt', { pane, text, ...extra }),
+  unseenForget: (sessionId, id) => call('POST', '/unseen/forget', { sessionId, id }),
   outboxTake: (sessionId, id) => call('POST', '/outbox/take', { sessionId, id }),
   outboxForce: (sessionId, id) => call('POST', '/outbox/force', { sessionId, id }),
   interrupt: (pane) => call('POST', '/interrupt', { pane }),
@@ -147,7 +148,7 @@ export function connect(handlers) {
       retry = 1000;
       handlers.open?.();
     };
-    for (const name of ['rows', 'entries', 'reading', 'blocked', 'limits', 'notify', 'outbox', 'outbox-sent', 'build', 'proposals', 'secrets', 'updates', 'explained', 'boards', 'addons', 'addon', 'backlog', 'relaunched']) {
+    for (const name of ['rows', 'entries', 'reading', 'blocked', 'limits', 'notify', 'outbox', 'outbox-sent', 'unseen', 'build', 'proposals', 'secrets', 'updates', 'explained', 'boards', 'addons', 'addon', 'backlog', 'relaunched']) {
       source.addEventListener(name, (e) => {
         try {
           handlers[name]?.(JSON.parse(e.data));

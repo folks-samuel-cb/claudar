@@ -13,6 +13,8 @@ acts as you.
 - The API asks for the secret of `~/.local/state/claudar/secret` (mode 0600), which the served page
   carries.
 - A request that writes also needs a same-origin `Origin`.
+- The command-line clients send the secret only after `/api/ping` answered with a proof that the
+  server holds it.
 - Only the page itself and the side panel extension may frame it (`frame-ancestors`).
 - The runner (`127.0.0.1:3021`) asks for its own bearer token.
 - The journal's server asks for a secret of its own. Behind Claudar it listens on a random port and
@@ -24,7 +26,7 @@ Exceptions, by design: addon page modules and the web app's manifest and icons a
 the secret; `/events`, `/image` and `/local` take it in the query string; the side panel extension
 may rename a board with its `Origin` alone; `/mcp`, which the orchestrator calls, checks a secret
 and no `Origin`; `/journal/` is gated by the access cookie, not the secret; the standalone journal answers
-`/api/ping` without one, with a proof that it holds its secret.
+`/api/ping` without one, with a proof that it holds its secret, and so does Claudar's own.
 
 ## What it does not protect against
 

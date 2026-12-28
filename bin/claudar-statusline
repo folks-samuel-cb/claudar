@@ -4,12 +4,12 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
-import { homedir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = dirname(realpathSync(fileURLToPath(import.meta.url)));
 const { renderStatusbar } = await import(pathToFileURL(join(here, '..', 'server', 'statusbar.mjs')).href);
 const { readUsageCache } = await import(pathToFileURL(join(here, '..', 'server', 'ccusage.mjs')).href);
+const { defaultStateDir } = await import(pathToFileURL(join(here, '..', 'server', 'statedir.mjs')).href);
 const input = readFileSync(0, 'utf8');
 
 if (!process.env.CLAUDAR_STATUSLINE_REPLAY) {
@@ -20,9 +20,8 @@ if (!process.env.CLAUDAR_STATUSLINE_REPLAY) {
   tap.unref();
 }
 
-const stateDir = join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'claudar');
 let config = null;
-try { config = JSON.parse(readFileSync(join(stateDir, 'statusbar.json'), 'utf8')); } catch {}
+try { config = JSON.parse(readFileSync(join(defaultStateDir(), 'statusbar.json'), 'utf8')); } catch {}
 let session = {};
 try { session = JSON.parse(input); } catch {}
 process.stdout.write(`${renderStatusbar(session, config, { usage: readUsageCache() })}\n`);

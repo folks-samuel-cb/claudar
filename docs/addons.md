@@ -196,11 +196,11 @@ A route answers `{ status, json }`, `{ text, type }` or nothing (204).
 |---|---|
 | `rows()`, `session(id)` | the sessions Claudar follows; a row has its `cwd` and `startedAt` (ISO, `null` when not known) |
 | `transcriptLines(id)` | the session's transcript, parsed |
-| `prompt(pane, text)` | types into a session |
+| `prompt(pane, text)` | `send` to the session of that pane; throws `not_live` when there is none |
 | `config` | your section of the profile: `addons.<id>` |
 | `dataDir` | your own folder under Claudar's state folder |
 | `broadcast(event, data)` | reaches your page module's `on(event, fn)` |
-| `send(id, text)` | types into the session: `{ held: null }` once typed, `{ held }` while it works, `{ held, reason: 'terminal_draft' }` while text waits in its terminal, or `{ error: 'not_live' }` |
+| `send(id, text)` | types into the session: `{ held: null }` once typed, `{ held }` while it works, compacts or holds earlier messages, `{ held, reason: 'terminal_draft' }` while text waits in its terminal, `{ held, reason: 'cold_cache' }` while it compacts first, or `{ error: 'not_live' }` |
 | `worktrees({ force })` | the worktrees and slots Claudar follows |
 | `createRun({ command, cwd, onChange })` | one command, an array and no shell, run once at a time from a click: `{ start(), state(), log(after) }`. A `sudo` in it asks for its password in the page. Test `claudar.createRun` to run on an older Claudar |
 | `ccusage` | `{ state(), refresh({ force }) }`: the figures Claudar reads of ccusage, and a recomputation of them |

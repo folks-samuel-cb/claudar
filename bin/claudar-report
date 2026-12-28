@@ -2,11 +2,13 @@
 // claudar-report <file>
 // Exit 0 accepted, 1 refused, 2 Claudar not running.
 import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
+import { isOwnServer, notOwnServer } from '../server/serverproof.mjs';
+import { defaultStateDir } from '../server/statedir.mjs';
 
 const port = process.env.CLAUDAR_PORT || '3020';
-const secretFile = join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'claudar', 'secret');
+const secretFile = join(defaultStateDir(), 'secret');
 const fail = (message, code = 1) => { process.stderr.write(`${message}\n`); process.exit(code); };
 
 const [file, ...extra] = process.argv.slice(2);
@@ -27,6 +29,7 @@ try {
 let res;
 try {
   const secret = readFileSync(secretFile, 'utf8').trim();
+  if (!await isOwnServer(port, secret)) fail(`${notOwnServer(port)}: the report was not delivered`, 2);
   res = await fetch(`http://127.0.0.1:${port}/session/report`, {
     method: 'POST',
     headers: { 'x-claudar-secret': secret, origin: `http://127.0.0.1:${port}`, 'content-type': 'application/json' },

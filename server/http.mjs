@@ -7,7 +7,9 @@ import { subagentView } from './subagents.mjs';
 import { readFileSync } from 'node:fs';
 import { extname } from 'node:path';
 import { readLocal } from './localfile.mjs';
+import { inlineScriptSources } from './csp.mjs';
 import { accessPage } from './access.mjs';
+import { proofOf } from './serverproof.mjs';
 import { WEBAPP_FILES } from './webapp.mjs';
 import { homedir } from 'node:os';
 
@@ -83,6 +85,9 @@ export const requirePane = (pane) => {
   return pane;
 };
 
+// A file from the disk opened as a document of its own runs nothing and has no origin.
+const LOCAL_FILE_POLICY = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-ancestors 'self'";
+
 function send(res, { status = 200, json, text, type, raw }) {
   if (raw !== undefined) {
     res.writeHead(status, { 'content-type': type, 'cache-control': 'private, max-age=86400' });
@@ -122,7 +127,7 @@ function cleanLayout(raw) {
 
 const SCREEN_KEYS = new Set(['Up', 'Down', 'Left', 'Right', 'Enter', 'Escape', 'Tab', 'Shift+Tab', 'Space', 'Backspace', 'PageUp', 'PageDown', 'Home', 'End']);
 
-export function createServer({ hub, herdr, state, saveState, pageHtml, extensionId, routes = {}, onSelect = () => {}, images = null, files = null, outbox = null, skillsOf = () => [], catalog = null, installed = () => [], access = null, shareAppearance = () => {}, journal = null, loopWatch = null, staleSessions = async () => null }) {
+export function createServer({ hub, herdr, state, saveState, pageHtml, extensionId, routes = {}, onSelect = () => {}, images = null, files = null, outbox = null, skillsOf = () => [], catalog = null, installed = () => [], access = null, shareAppearance = () => {}, journal = null, loopWatch = null, staleSessions = async () => null, localRoots = LOCAL_ROOTS }) {
   const clients = new Set();
   let server;
   const claudeVersions = createClaudeVersions({ herdr });
@@ -139,9 +144,14 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
   hub.on('rows', (rows) => broadcast('rows', present(rows)));
   outbox?.events.on('outbox', (o) => broadcast('outbox', o));
   outbox?.events.on('sent', (s) => broadcast('outbox-sent', s));
+  outbox?.events.on('unseen', (u) => broadcast('unseen', u));
   hub.on('entries', (e) => broadcast('entries', e));
   hub.on('reading', (r) => broadcast('reading', r));
   server = { broadcast };
+  const typePrompt = (row, text, draft) => {
+    const type = () => herdr.prompt(row.pane, text);
+    return outbox ? outbox.deliver(row.sessionId, [{ text, draft: draft && typeof draft === 'object' ? draft : undefined }], type) : type();
+  };
 
   const liveRowOf = (sessionId) => { const rows = hub.rows(); return [...rows.attended, ...rows.unattended].find((r) => r.sessionId === String(sessionId ?? '') && r.pane) ?? null; };
   const rowOfPane = (pane) => { const rows = hub.rows(); return [...rows.attended, ...rows.unattended].find((r) => r.pane === pane) ?? null; };
@@ -178,7 +188,7 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
       if (body.isForced === true) {
         if (!row?.pane) return { status: 409, json: { code: 'not_live' } };
         if (row.status === 'blocked') return { status: 409, json: { code: 'agent_blocked' } };
-        await herdr.prompt(row.pane, text);
+        await typePrompt(row, text, body.draft);
         return { status: 204 };
       }
       // A panel command jumps the queue: it opens over a working session and starts no turn.
@@ -204,7 +214,7 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
         return { status: 202, json: { held: outbox.hold(row.sessionId, { text, draft }), reason: 'cold_cache' } };
       }
       try {
-        await herdr.prompt(row.pane, text);
+        await typePrompt(row, text, body.draft);
       } catch (err) {
         if (err?.code !== 'terminal_draft' || !outbox) throw err;
         // the developer left text in the terminal: the message waits for it to be sent or cleared.
@@ -250,7 +260,7 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
       const row = [...rows.attended, ...rows.unattended].find((r) => r.sessionId === sessionId);
       if (!row?.pane) return { status: 409, json: { code: 'not_live' } };
       if (row.status === 'blocked') return { status: 409, json: { code: 'agent_blocked' } };
-      await herdr.prompt(row.pane, item.text);
+      await typePrompt(row, item.text, item.draft);
       outbox.take(sessionId, item.id);
       outbox.events.emit('sent', { sessionId, item, isPanel: false });
       return { status: 204 };
@@ -259,6 +269,7 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
       const item = outbox?.take(String(body.sessionId ?? ''), String(body.id ?? ''));
       return item ? { json: item } : { status: 404, json: { code: 'unknown_message' } };
     },
+    'POST /unseen/forget': async ({ body }) => (outbox?.forget(String(body.sessionId ?? ''), String(body.id ?? '')) ? { status: 204 } : { status: 404, json: { code: 'unknown_message' } }),
     'GET /suggestion': async ({ url }) => ({ json: { text: suggestionOf(await herdr.read(requirePane(url.searchParams.get('pane')), { source: 'visible', format: 'ansi' })) } }),
     'GET /claude-version': async ({ url }) => ({ json: await claudeVersions.of(requirePane(url.searchParams.get('pane'))) }),
     // Each followed session's layer build and Claude Code, for « Relancer tout ».
@@ -322,12 +333,13 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
       if (!image) return { status: 404, json: { code: 'unknown_image' } };
       return { raw: image.buffer, type: image.type };
     },
-    'GET /local': async ({ url }) => {
-      const file = readLocal(url.searchParams.get('path'), { roots: LOCAL_ROOTS });
+    'GET /local': async ({ url, res }) => {
+      res.setHeader('content-security-policy', LOCAL_FILE_POLICY);
+      const file = readLocal(url.searchParams.get('path'), { roots: localRoots });
       if (file.refused) return { status: file.refused === 'missing' ? 404 : 403, json: { code: file.refused } };
       return file.buffer ? { raw: file.buffer, type: file.type } : { json: file };
     },
-    'GET /state': async () => ({ json: { selected: state.selected, addons: state.addons, display: state.display ?? {}, notices: state.notices ?? {}, theme: cleanTheme(state.theme), layout: state.layout ?? null, outbox: outbox?.list() ?? {}, rows: present(hub.rows()), profile: publicProfile() } }),
+    'GET /state': async () => ({ json: { selected: state.selected, addons: state.addons, display: state.display ?? {}, notices: state.notices ?? {}, theme: cleanTheme(state.theme), layout: state.layout ?? null, outbox: outbox?.list() ?? {}, unseen: outbox?.unseen() ?? {}, rows: present(hub.rows()), profile: publicProfile() } }),
   };
   const addonRoutes = !catalog ? {} : {
     'GET /addons/catalog': async () => ({ json: catalog.list() }),
@@ -350,6 +362,8 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
     const key = `${req.method} ${url.pathname}`;
     if (loopWatch && key !== 'GET /events') res.on('close', loopWatch.track(key));
 
+    if (key === 'GET /api/ping') return send(res, { json: { proof: proofOf(state.secret, url.searchParams.get('nonce') ?? '') } });
+
     if (access && key === 'POST /') {
       const form = await readForm(req).catch(() => null);
       if (!access.isCode(form?.get('code'))) return send(res, { status: 401, text: accessPage({ isWrong: true }), type: 'text/html; charset=utf-8' });
@@ -360,7 +374,9 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
       if (access && !access.hasCookie(req.headers.cookie)) return send(res, { status: 401, text: accessPage(), type: 'text/html; charset=utf-8' });
       if (access) res.setHeader('set-cookie', access.setCookie());
       const html = pageHtml();
-      return send(res, { text: html.replaceAll('__CLAUDAR_SECRET__', state.secret).replaceAll('__CLAUDAR_BUILD__', buildOf(html)), type: 'text/html; charset=utf-8' });
+      const served = html.replaceAll('__CLAUDAR_SECRET__', state.secret).replaceAll('__CLAUDAR_BUILD__', buildOf(html));
+      res.setHeader('content-security-policy', `script-src 'self' ${inlineScriptSources(served).join(' ')}; ${res.getHeader('content-security-policy')}`);
+      return send(res, { text: served, type: 'text/html; charset=utf-8' });
     }
     if (journal && (url.pathname === '/journal' || url.pathname.startsWith('/journal/'))) {
       // A frame and a tab send no secret: the journal is gated like the page itself.
@@ -413,7 +429,7 @@ export function createServer({ hub, herdr, state, saveState, pageHtml, extension
     if (!handler) return send(res, { status: 404, json: { code: 'not_found' } });
     try {
       const body = req.method === 'GET' ? {} : await readBody(req, key === 'POST /image' || key === 'POST /file' ? MAX_IMAGE_BODY_BYTES : MAX_BODY_BYTES);
-      send(res, (await handler({ req, body, url })) ?? { status: 204 });
+      send(res, (await handler({ req, res, body, url })) ?? { status: 204 });
     } catch (err) {
       if (err instanceof BadRequest) return send(res, { status: 400, json: { code: err.code, message: err.message } });
       if (err instanceof HerdrError) return send(res, { status: err.code === 'unavailable' ? 503 : 409, json: { code: err.code, message: err.message } });

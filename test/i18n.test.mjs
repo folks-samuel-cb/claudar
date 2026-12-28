@@ -47,6 +47,7 @@ test('a copy button inside what Claude wrote is interface text, the rest is not'
   assert.equal(isContentText(element('.reply')), true);
   assert.equal(isContentText(element('.reply', '.code-copy')), false);
   assert.equal(isContentText(element('.tool-body', '.tb-copy')), false);
+  assert.equal(isContentText(element('.msg-bubble', '.msg-bubble-tag')), false);
   assert.equal(isContentText(element('.topbar')), false);
 });
 

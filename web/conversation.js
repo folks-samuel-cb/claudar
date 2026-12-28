@@ -404,6 +404,9 @@ export function appendEntries(entries) {
   if (stick) box.scrollTop = box.scrollHeight;
 }
 
+// Long enough for a resting session to write the message it was given.
+const LOST_AFTER_MS = 30_000;
+let lostTimer = null;
 const DRAFT_REFRESH_MS = 3000;
 const terminalDrafts = new Map();
 let draftTimer = null;
@@ -452,14 +455,26 @@ export function renderPending() {
   const isTerminalBusy = !isCompacting && ['idle', 'done'].includes(row?.status);
   const heldTag = isCompacting ? 'en file : compaction du contexte d’abord, le message part juste après'
     : isTerminalBusy ? 'en file : le terminal est occupé (un écran de Claude Code ou du texte tapé)' : 'en file, part dès que la session peut le recevoir';
-  const bubble = (p, isHeld) => el('div', { class: `entry msg-bubble prompt pending side-me${isHeld ? ' held' : ''}${p.error ? ' refused' : ''}`, title: isHeld ? 'Gardé par Claudar : part dès que Claude termine son tour' : 'Envoyé, pas encore reçu par Claude' },
-    el('span', { class: 'msg-bubble-tag' }, p.error ? `refusé : ${p.error}` : isHeld ? heldTag : 'envoyé, en attente'),
+  // Only what the server recorded can be called lost, and only once the session rests.
+  const isResting = !isCompacting && ['idle', 'done'].includes(row?.status);
+  const lostIn = (p) => (isResting && p.id ? p.at + LOST_AFTER_MS - Date.now() : Infinity);
+  clearTimeout(lostTimer);
+  const nextLostMs = Math.min(...pending.map(lostIn).filter((ms) => ms > 0));
+  if (Number.isFinite(nextLostMs)) lostTimer = setTimeout(renderPending, nextLostMs + 50);
+  const bubble = (p, isHeld) => {
+    const isLost = !isHeld && lostIn(p) <= 0;
+    return el('div', { class: `entry msg-bubble prompt pending side-me${isHeld ? ' held' : ''}${p.error || isLost ? ' refused' : ''}`, title: isHeld ? 'Gardé par Claudar : part dès que Claude termine son tour' : isLost ? 'Aucune trace de ce message dans le transcript' : 'Envoyé, pas encore reçu par Claude' },
+    el('span', { class: 'msg-bubble-tag' }, p.error ? `refusé : ${p.error}` : isHeld ? heldTag : isLost ? 'pas arrivé dans la conversation' : 'envoyé, en attente'),
     ...linkedText(withoutImagePaths(p.text)), thumbs(imagesOfEntry(p)), fileChips(fileNamesIn(p.text)),
     isHeld ? el('span', { class: 'held-actions' },
       isTerminalBusy && !p.error ? uiButton('Voir le terminal', { size: 'sm', title: 'Ferme l’écran avec Échap ou envoie le texte tapé : le message part ensuite', onclick: () => openTerminal(row) }) : '',
       !p.error ? uiButton('Envoyer maintenant', { size: 'sm', class: 'held-force', onclick: act(p, 'force') }) : '',
       uiButton('Modifier', { size: 'sm', onclick: act(p, 'edit') }),
-      uiButton('Annuler', { size: 'sm', onclick: act(p, 'cancel') })) : '');
+      uiButton('Annuler', { size: 'sm', onclick: act(p, 'cancel') })) : '',
+    isLost ? el('span', { class: 'held-actions' },
+      uiButton('Renvoyer', { size: 'sm', onclick: act(p, 'resend') }),
+      uiButton('Oublier', { size: 'sm', title: 'Retire ce message de la conversation sans le renvoyer', onclick: act(p, 'forget') })) : '');
+  };
   const held = S.outbox[S.selected] ?? [];
   const isHeldByTerminal = isTerminalBusy && held.some((p) => !p.error);
   if (isHeldByTerminal) watchTerminalDraft(S.selected);

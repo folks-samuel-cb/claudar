@@ -814,3 +814,13 @@ test('keepWarmTitle says the session is kept warm, with the hourly cost only whe
   assert.equal(keepWarmTitle({ keepAlive: true, keepAliveWarning: false }), 'Gardée au chaud');
   assert.equal(keepWarmTitle({ keepAlive: true, keepAliveWarning: true, keepAliveCostPerHour: 468300 }), 'Gardée au chaud : environ 470k tokens par heure');
 });
+
+import { mergeUnseen } from '../web/format.js';
+
+test('the server list replaces what the page knew, a message still in flight stays', () => {
+  const local = { s1: [{ text: 'parti', at: 1 }, { text: 'en route', at: 3 }], s2: [{ id: 'a', text: 'arrivé', at: 1 }] };
+  assert.deepEqual(mergeUnseen(local, { s1: [{ id: 'b', text: 'parti', at: 2 }] }), {
+    s1: [{ id: 'b', text: 'parti', at: 2 }, { text: 'en route', at: 3 }],
+    s2: [],
+  });
+});

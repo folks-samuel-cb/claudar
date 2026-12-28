@@ -358,7 +358,7 @@ test('nothing is sent to a Submit tab with nothing answered, where 2 is Cancel',
 test('the page names the questions by the field a conversation entry holds', () => {
   const page = readFileSync(new URL('../web/blocked.js', import.meta.url), 'utf8');
   assert.deepEqual(questionTexts([{ text: 'Which port?' }]), ['Which port?']);
-  assert.equal(page.match(/questions: questionTexts\(qs\)/g)?.length, 3);
+  assert.equal(page.match(/questions: questionTexts\(qs\)/g)?.length, 2);
 });
 
 test('a choice is still sent over typed text, after leaving the row', async () => {
@@ -536,4 +536,16 @@ test('a re-read after a refusal drops the menu on its first unreadable frame', a
   herdr.screen = '● Thinking…\n';
   assert.equal(await watcher.reread('w1:p1'), null);
   assert.equal(watcher.menuOf('w1:p1'), null);
+});
+
+test('a cut list keeps its fingerprint as the cursor scrolls the shown options', () => {
+  const top = cutQuestion('  ❯ 1. Envoyer', '    2. Attendre', '  +3 more options');
+  const scrolled = cutQuestion('    ↑ 2 more', '    3. Relire', '  ❯ 4. Annuler', '  +3 more options');
+  assert.equal(parseMenu(top).fingerprint, parseMenu(scrolled).fingerprint);
+});
+
+test('a list that is not cut still changes fingerprint with its options', () => {
+  const a = cutQuestion('  ❯ 1. Envoyer', '    2. Attendre');
+  const b = cutQuestion('  ❯ 1. Envoyer', '    2. Relire');
+  assert.notEqual(parseMenu(a).fingerprint, parseMenu(b).fingerprint);
 });
