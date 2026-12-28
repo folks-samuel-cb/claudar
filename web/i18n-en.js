@@ -942,8 +942,9 @@ export const EN_SCANNED = {
 
 // Text the page assembles from pieces the scanner cannot see whole: dates, mostly.
 export const EN_COMPOSED = {
-  "Réponse attendue": "Waiting for your answer",
-  "Tour terminé": "Turn finished",
+  "{} attend ta réponse": "{} is waiting for your answer",
+  "{} a terminé": "{} has finished",
+  "Une session": "A session",
   "Indisponibles": "Not available",
   "Autoriser": "Allow",
   "Essayer": "Try it",

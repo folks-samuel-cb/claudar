@@ -58,7 +58,7 @@ import { sessionNames, sessionStarts } from './sessionnames.mjs';
 import { mergeReasons } from './outdated.mjs';
 import { createSelfCloser, hasUncommittedChanges, isAloneInTab } from './selfclose.mjs';
 import { createQuestionAnswerer } from './orchestratoranswer.mjs';
-import { createNotices, createSessionNotices, noticeRoutes } from './notices.mjs';
+import { createNotices, createSessionNotices, noticeRoutes, sessionNoticeText } from './notices.mjs';
 import { createStatusbarSettings } from './statusbar-settings.mjs';
 import { createControls } from './controls.mjs';
 import { createCcusage } from './ccusage.mjs';
@@ -316,7 +316,11 @@ export function assemble({ stateDir = defaultStateDir() } = {}) {
     selfCloser.tick().catch(() => {});
     orchestrator.tick().catch(() => {});
   }, 5_000).unref();
-  const notices = createNotices({ state, save: () => persist(state), broadcast });
+  const noticeTextOf = (sessionId, status) => {
+    const row = allRows().find((r) => r.sessionId === sessionId);
+    return sessionNoticeText({ status, entries: hub.session(sessionId)?.entries, menu: row?.pane ? watcher.menuOf(row.pane) : null, hasPendingQuestion: row?.hasPendingQuestion });
+  };
+  const notices = createNotices({ state, save: () => persist(state), broadcast, textOf: noticeTextOf });
   const sessionNotices = createSessionNotices({ announce: notices.ofSession, isChild: orchestrator.isChild });
   const controls = createControls({
     herdr,

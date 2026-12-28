@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanNoticeSettings, createNotices, createSessionNotices } from '../server/notices.mjs';
+import { cleanNoticeSettings, createNotices, createSessionNotices, gistOf, sessionNoticeText } from '../server/notices.mjs';
 
 function sessions({ isChild } = {}) {
   let clock = 0;
@@ -72,7 +72,7 @@ test('of a sub-session, only a permission is the developer’s', () => {
 function center(saved) {
   const [state, sent] = [{ notices: saved }, []];
   let saves = 0;
-  const notices = createNotices({ state, save: () => { saves += 1; }, broadcast: (event, data) => sent.push({ event, ...data }) });
+  const notices = createNotices({ state, save: () => { saves += 1; }, broadcast: (event, data) => sent.push({ event, ...data }), textOf: (id, status) => `${id} says ${status}` });
   return { notices, sent, state, saves: () => saves };
 }
 
@@ -88,7 +88,7 @@ test('a switch keeps its kind of notice silent, and both places off silence all'
   const { notices, sent } = center({ isFinished: false });
   notices.ofSession({ sessionId: 's1', title: 'One', status: 'finished' });
   notices.ofSession({ sessionId: 's1', title: 'One', status: 'blocked' });
-  assert.deepEqual(sent.map(({ event, title, text, sessionId, status }) => [event, title, text, sessionId, status]), [['notify', 'Réponse attendue', 'One', 's1', 'blocked']]);
+  assert.deepEqual(sent.map(({ event, title, text, sessionId, status }) => [event, title, text, sessionId, status]), [['notify', 'One attend ta réponse', 's1 says blocked', 's1', 'blocked']]);
   notices.configure({ isInPage: false, isOnDesktop: false });
   notices.ofSession({ sessionId: 's1', title: 'One', status: 'blocked' });
   assert.equal(sent.length, 1);
@@ -104,4 +104,30 @@ test('an addon’s notice names it and carries its data; a muted one is known an
   assert.deepEqual([addon, data, tag, text.length, status, isInPage], ['builds', { id: 1 }, 'main', 300, undefined, true]);
   assert.notEqual(sent[0].id, sent[1].id);
   assert.deepEqual([notices.settings().senders, saves()], [['builds', 'quiet'], 2]);
+});
+
+test('a session’s notice names it, however long its name', () => {
+  const { notices, sent } = center();
+  notices.ofSession({ sessionId: 's1', title: 'x'.repeat(200), status: 'finished' });
+  notices.ofSession({ sessionId: 's1', title: null, status: 'finished' });
+  assert.match(sent[0].title, /^x{79}… a terminé$/);
+  assert.equal(sent[1].title, 'Une session a terminé');
+});
+
+test('a reply is told by how it starts, or by the question it ends on', () => {
+  assert.equal(gistOf('## The **build** is `green`\n\n- one\n- two'), 'The build is green');
+  assert.equal(gistOf('Two ways.\n\n1. Merge\n2. Wait\n\n> **Which one do you want?**'), 'Which one do you want?');
+  assert.equal(gistOf('```js\nconst a = 1;\n```\n---\nSee [the page](https://example.com/a).'), 'See the page.');
+  assert.equal(gistOf('Renamed snake_case_name'), 'Renamed snake_case_name');
+  assert.equal(gistOf(null), '');
+});
+
+test('a notice says the question, the permission or the last reply', () => {
+  const entries = [{ kind: 'reply', text: 'Earlier' }, { kind: 'question', questions: [{ text: 'Which base?' }, { text: 'Which name?' }] }];
+  const menu = { kind: 'permission', detail: ['Bash command', 'rm -r build'], question: 'Do you want to proceed?' };
+  assert.equal(sessionNoticeText({ status: 'blocked', entries, menu, hasPendingQuestion: true }), 'Which base?\nWhich name?');
+  assert.equal(sessionNoticeText({ status: 'blocked', entries, menu }), 'Bash command\nrm -r build\nDo you want to proceed?');
+  assert.equal(sessionNoticeText({ status: 'blocked' }), '');
+  assert.equal(sessionNoticeText({ status: 'finished', entries }), 'Earlier');
+  assert.equal(sessionNoticeText({ status: 'finished', entries: [...entries, { kind: 'prompt', text: 'Go' }] }), '');
 });

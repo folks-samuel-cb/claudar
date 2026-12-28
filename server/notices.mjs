@@ -7,6 +7,7 @@ import { isPassing } from './childstatus.mjs';
 const SWITCHES = ['isInPage', 'isOnDesktop', 'isBlocked', 'isFinished'];
 const AT_REST = new Set(['idle', 'done']);
 const TITLE_CHARS = 120;
+const NAME_CHARS = 80;
 const TEXT_CHARS = 300;
 const ADDON_ID = /^[a-z][a-z0-9-]{1,30}$/;
 const MAX_ADDONS = 100;
@@ -21,7 +22,31 @@ export const cleanNoticeSettings = (raw) => ({
   senders: idsOf(raw?.senders),
 });
 
-export function createNotices({ state, save, broadcast }) {
+// The markers of markdown are noise in a notification, which shows plain text.
+const plainLine = (line) => line
+  .replace(/^\s*(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)+/, '')
+  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  .replace(/(\*\*|__|~~|`+)/g, '')
+  .trim();
+
+// What a reply says in one line: the question it ends on, else how it starts.
+export function gistOf(reply) {
+  const lines = String(reply ?? '').replace(/^\s*(`{3,}|~{3,})[\s\S]*?^\s*\1.*$/gm, '').split('\n').map(plainLine).filter((line) => /[\p{L}\p{N}]/u.test(line));
+  return (/\?[\s»")]*$/.test(lines.at(-1) ?? '') ? lines.at(-1) : lines[0]) ?? '';
+}
+
+// The question or the permission a session waits on, or what it answered last.
+export function sessionNoticeText({ status, entries = [], menu = null, hasPendingQuestion = false }) {
+  if (status !== 'blocked') {
+    const last = entries.findLast((e) => e.kind === 'prompt' || e.kind === 'reply');
+    return last?.kind === 'reply' ? gistOf(last.text) : '';
+  }
+  const asked = hasPendingQuestion ? entries.findLast((e) => e.kind === 'question')?.questions ?? [] : [];
+  if (asked.length) return asked.map((q) => plainLine(q.text)).filter(Boolean).join('\n');
+  return menu ? [...(menu.detail ?? []), menu.question].filter(Boolean).join('\n') : '';
+}
+
+export function createNotices({ state, save, broadcast, textOf = () => '' }) {
   state.notices = cleanNoticeSettings(state.notices);
 
   function announce(notice) {
@@ -39,7 +64,8 @@ export function createNotices({ state, save, broadcast }) {
     },
     ofSession({ sessionId, title, status }) {
       if (!state.notices[status === 'blocked' ? 'isBlocked' : 'isFinished']) return;
-      announce({ title: status === 'blocked' ? 'Réponse attendue' : 'Tour terminé', text: title, sessionId, status });
+      const name = clip(title, NAME_CHARS) || 'Une session';
+      announce({ title: status === 'blocked' ? `${name} attend ta réponse` : `${name} a terminé`, text: textOf(sessionId, status), sessionId, status });
     },
     ofClaudar: announce,
     ofAddon(id, { title, text, sessionId = null, data = null, tag = null }) {
